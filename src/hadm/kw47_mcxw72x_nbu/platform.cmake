@@ -32,7 +32,6 @@ set(PLATFORM_INCLUDES
 # Platform-specific configuration for kw47_mcxw72x_nbu
 set(PLATFORM_DEFINES
     CPU_KW47B42ZB7AFTA_cm33_core1
-    HADM_ENABLE_ATTACK_DETECTION
 )
 
 set(PLATFORM_COMPILE_OPTIONS

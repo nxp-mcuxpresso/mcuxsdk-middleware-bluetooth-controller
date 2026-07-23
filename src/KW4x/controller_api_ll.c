@@ -120,13 +120,13 @@ enum { assert_api_param_lenth = 1/(API_Last==sizeof(api_param_lenth)?1:0) };
  * Functions
  ******************************************************************************/
 
-#if defined(HADM_ENABLE_ATTACK_DETECTION)
+#if defined(gHadmAttackDetectionEnable_d) && (gHadmAttackDetectionEnable_d > 0)
 /* Trigger the HADM attack detection algorithm on the application core via the platform abstraction. */
 static void Controller_TriggerAttackDetection(uint16_t eventData)
 {
     PLATFORM_TriggerAttackDetectionEvent(eventData);
 }
-#endif /* defined(HADM_ENABLE_ATTACK_DETECTION) */
+#endif /* defined(gHadmAttackDetectionEnable_d) && (gHadmAttackDetectionEnable_d > 0) */
 
 /* return the number of bytes to send to the app core. 0 if error */
 uint32_t Controller_HandleNbuApiReq(uint8_t *api_return, uint8_t *data, uint32_t data_len)
@@ -329,14 +329,14 @@ uint32_t Controller_HandleNbuApiReq(uint8_t *api_return, uint8_t *data, uint32_t
 #endif // defined(NXP_RADIO_GEN) && (NXP_RADIO_GEN >= 470)
                 break;
             }
-#if defined(HADM_ENABLE_ATTACK_DETECTION)
+#if defined(gHadmAttackDetectionEnable_d) && (gHadmAttackDetectionEnable_d > 0)
             case API_Controller_SetAttackDetectionBuffer:
             {
                 lcl_hadm_attack_detection_config_buffer(data[2], _GET16(&data[3]), _GET32(&data[5]));
                 lcl_hadm_attack_detection_register_trigger_cb(Controller_TriggerAttackDetection);
                 break;
             }
-#endif /* defined(HADM_ENABLE_ATTACK_DETECTION) */
+#endif /* defined(gHadmAttackDetectionEnable_d) && (gHadmAttackDetectionEnable_d > 0) */
             default:
                 /* invalid api id */
                 nb_returns = 0U;

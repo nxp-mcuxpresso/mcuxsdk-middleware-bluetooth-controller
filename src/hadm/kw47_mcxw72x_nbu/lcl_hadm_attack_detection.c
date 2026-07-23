@@ -210,9 +210,9 @@ void lcl_hadm_attack_detection_trigger_algorithm(uint8_t n_steps_for_attack_dete
      *  [12:11] phy       (BLE_HADM_rttPhyMode_t, values 0-2, fits in 2 bits)
      *  [15:13] reserved  */
     eventData = (uint16_t)n_steps_for_attack_detection;
-    eventData |= ((uint16_t)(hadm_attack_detection.curr_buff_idx & 0x03U) << 8U);
-    eventData |= ((uint16_t)(hadm_attack_detection.role_idx      & 0x01U) << 10U);
-    eventData |= ((uint16_t)(hadm_attack_detection.phy           & 0x03U) << 11U);
+    eventData |= (((uint16_t)hadm_attack_detection.curr_buff_idx & 0x03U) << 8U);
+    eventData |= (((uint16_t)hadm_attack_detection.role_idx      & 0x01U) << 10U);
+    eventData |= (((uint16_t)hadm_attack_detection.phy           & 0x03U) << 11U);
 
     /* Trigger attack detection algorithm on application core via registered callback */
     if (s_attack_detection_trigger_cb != NULL)

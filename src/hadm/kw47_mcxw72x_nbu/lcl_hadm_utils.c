@@ -395,6 +395,7 @@ void lcl_hadm_enable_lcl_interrupts(void)
 }
 
 #ifdef HADM_CFO_COMP_PER_STEP_VIA_FOM
+/* Set an interrupt at the begining of each step (TX for initiator, RX for reflector) */
 void lcl_hadm_enable_interrupts_for_subevent(bool trig_on_tx)
 {
     NVIC_ClearPendingIRQ(BRF_INT_IRQn);

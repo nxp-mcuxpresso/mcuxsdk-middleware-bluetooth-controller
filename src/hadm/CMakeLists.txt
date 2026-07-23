@@ -64,6 +64,10 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     target_compile_definitions(ble_hadm_library PRIVATE DEBUG)
 endif()
 
+if (PLATFORM_TARGET MATCHES "kw47_mcxw72x_nbu")
+    target_compile_definitions(ble_hadm_library PRIVATE HADM_ENABLE_ATTACK_DETECTION)
+endif()
+
 if (VALIDATIONBUILDOPTIONS MATCHES "True")
     # Add validation build options if needed
     message("-- + HAL GPIOS enabled")

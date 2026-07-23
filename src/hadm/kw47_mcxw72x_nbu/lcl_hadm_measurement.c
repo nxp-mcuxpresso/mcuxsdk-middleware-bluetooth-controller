@@ -2537,17 +2537,16 @@ void BRF_INT_IRQHandler(void)
         }
 #endif
 #if defined(HADM_CFO_COMP_PER_STEP_VIA_FOM)
-        bool_t compensate_cfo = (hadm_meas_p->config_p->role != HADM_ROLE_REFLECTOR) && (hadm_proc->ppm != 0) && ((hadm_meas_p->debug_flags & HADM_DBG_FLG_CFO_COMP_DIS) == 0U);
         hadm_proc_t *hadm_proc = &hadm_procs[hadm_meas_p->config_p->connIdx];
+        bool_t compensate_cfo = (hadm_meas_p->config_p->role != HADM_ROLE_REFLECTOR) && (hadm_proc->ppm != 0) && ((hadm_meas_p->debug_flags & HADM_DBG_FLG_CFO_COMP_DIS) == 0U);
         if (compensate_cfo)
         {
-            uint32_t rsm_curr_step = LCL_HAL_RSM_GET_CURRENT_STEP;
             /* Prepare CFO for next step */
             rsm_curr_step ++;
             if ((rsm_curr_step > hadm_meas_p->config_p->mode0Nb) && (rsm_curr_step < hadm_meas_p->config_p->stepsNb))
             {
                 int32_t cfo_hw;
-                BLE_HADM_Chan_Mode_PmExt_AntPerm_t *step_config_p = &hadm_meas_p->config_p->chModePmAntMap[rsm_curr_step];
+                step_config_p = &hadm_meas_p->config_p->chModePmAntMap[rsm_curr_step];
                 /* Initiator or sniffer */
                 cfo_hw = LCL_HAL_COMPUTE_FULL_STEP_CFO_HW(hadm_proc->cfo_hw_per_ch, step_config_p->channel);
                 (void)lcl_hadm_apply_cfo_hw_per_step(cfo_hw);

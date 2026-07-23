@@ -61,6 +61,4 @@
 #define MinimalHeapSize_c        (uint32_t)1024
 #define gMemManagerLightExtendHeapAreaUsage 0
 
-/* Enable HADM Attack detection */ 
-#define HADM_ENABLE_ATTACK_DETECTION
 #endif /* _APP_PREINCLUDE_H_ */

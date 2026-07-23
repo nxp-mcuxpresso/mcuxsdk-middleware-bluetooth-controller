@@ -12,7 +12,6 @@
 #endif
 
 #if defined(HADM_ENABLE_ATTACK_DETECTION)
-
 /* Bit index definitions for BLE_HADM_EnableAttackDetection() bmAttackDetection parameter.
  * Use (1U << <bit>) to obtain the corresponding bitmask. */
 typedef enum
