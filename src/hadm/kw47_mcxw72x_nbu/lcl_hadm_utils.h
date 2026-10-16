@@ -130,6 +130,35 @@
 #define HADM_SET_RTT_RSSI(valid, rssi) \
     ((valid) ? (rssi) : 0x7F);
 
+/* Absolute value for 12-bit signed two's-complement value */
+static inline uint32_t hadm_abs12(uint32_t x)
+{
+    uint32_t m = x & 0xFFFU;
+    return ((m & 0x800U) != 0U) ? (0x1000U - m) : m;
+}
+
+/*
+ * Macro for magnitude computation.
+ * Alpha-Max Beta-Min approximation (4% precision error)
+ * A˜max(|I|,|Q|)+3/8·min(|I|,|Q|)
+ * max(|I|, |Q|) + 3/8 * min(|I|, |Q|) ≤ 2048 + 3/8 * 2048 = 2816
+ */
+#define HADM_APPROX_MAGNITUDE(_I, _Q, _AMP) \
+    do { \
+        uint32_t _hadm_max; \
+        uint32_t _hadm_min; \
+        uint32_t _hadm_tmp; \
+        _hadm_max = hadm_abs12((_I)); \
+        _hadm_min = hadm_abs12((_Q)); \
+        if (_hadm_max < _hadm_min) { \
+            _hadm_tmp = _hadm_max; \
+            _hadm_max = _hadm_min; \
+            _hadm_min = _hadm_tmp; \
+        } \
+        (_AMP) = _hadm_max + ((3U * _hadm_min) >> 3U); \
+        if ((_AMP) > 0x7FFU) { (_AMP) = 0x7FFU; } \
+    } while (0 != 0)
+
 /*! Translates RSM RTT CFO result to HADM CFO (2 bytes, unit 0.01 ppm, SQ15.0 format)
     ppm_in, report_p SHOULD NOT be a composite expression ! */
 #define HADM_SET_RTT_CFO(valid, ppm_in, report_p) \
@@ -174,10 +203,14 @@
     } while (0 != 0)
 
 /*! Translates IQ sample to HADM PCT:
- *    IQ: 2x11bits with sign bit MSB aligned.
+ *    IQ: 2x12bits with sign bit MSB aligned.
  *    Phase Correction Term (22 bits containing 11 least significant bits to indicate I sample and 11 most significant bits to indicate Q sample)
  * Note: HW output is :{rx_dft_iq_out_q[10:0], rx_if_mixer_idx[9:5], rx_dft_iq_out_i[10:0], rx_if_mixer_idx[4:0]}
  * store rx_dft_iq_out_i in LSB and rx_dft_iq_out_q in MSB (packed in 2x12bits)
+ * HCI Spec: bits 0 to 11 are the I sample with type sint12 and bits 12 to 23 are the Q sample with type sint12 \
+ * HW spec: bits [31:0] = pct_q_1[11:0] / 0000b / pct_i_1[11:0] / 00b / tqi_1[1:0] \
+ * => IQ_HCI = I_hw | Q_hw << 12
+ *
  * If IPT is enabled:
  * - Q sample shall be set to 0 on the reflector.
  * - I sample should reflect magnitude of PCT and be non-negative (reverse two's complement).
@@ -187,9 +220,7 @@
     {\
         if (inpr_refl) \
         {\
-            uint16_t mask = (uint16_t) (((iq_in) & 0xfff0U) >> 15U); \
-            uint16_t neg_mask = (uint16_t)(~(mask) + 1U); \
-            iq_out = ((((((iq_in) & 0xfff0U) - (mask)) ^ (neg_mask)) & 0xfff0U) >> 4U); \
+            HADM_APPROX_MAGNITUDE((((iq_in) & 0x0000fff0U) >> 4U), (((iq_in) & 0xfff00000U) >> 20U), iq_out); \
         }\
         else \
         {\
