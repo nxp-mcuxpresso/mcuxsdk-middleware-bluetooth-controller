@@ -21,6 +21,7 @@
 #include "ll_types.h" /* maps LL types to SDK types */
 #include "nxp_xcvr_lcl_ctrl.h"
 #include "ble_hadm_hal.h"
+#include "lcl_hadm_attack_detection.h"
 
 /* === Macros =============================================================== */
 #define HADM_PLL_CAL_INTERPOLATION
@@ -299,6 +300,13 @@ typedef struct
     uint16_t dma_debug_buff_size;
     uint32_t dma_debug_buff_address;
 
+#if defined(HADM_ENABLE_ATTACK_DETECTION)
+    /* Attack detection buffers */
+    uint8_t  attack_detection_num_buff;
+    uint16_t attack_detection_buff_size;
+    uint32_t attack_detection_buff_address;
+#endif /* defined(HADM_ENABLE_ATTACK_DETECTION) */
+
 } hadm_device_t;
 
 /* === Externals ============================================================ */
@@ -334,6 +342,9 @@ BLE_HADM_STATUS_t lcl_hadm_run_measurement(const BLE_HADM_SubeventConfig_t *hadm
 void lcl_hadm_stop_measurement(const BLE_HADM_SubeventConfig_t *config);
 void lcl_hadm_stop_procedure(uint8_t connIdx);
 void RSM_INT_IRQHandler(void);
+#if defined(HADM_ENABLE_ATTACK_DETECTION)
+void lcl_hadm_set_am_attack_capabilities(boolean enabled);
+#endif /* defined(HADM_ENABLE_ATTACK_DETECTION) */
 
 #ifdef __cplusplus
 } /* extern "C" */

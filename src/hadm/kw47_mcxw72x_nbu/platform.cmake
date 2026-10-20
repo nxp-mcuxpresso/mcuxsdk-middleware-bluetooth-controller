@@ -3,6 +3,7 @@ set(PLATFORM_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/lcl_hadm_measurement.c
     ${CMAKE_CURRENT_LIST_DIR}/lcl_hadm_utils.c
     ${CMAKE_CURRENT_LIST_DIR}/lcl_xcvr_hal.c
+    ${CMAKE_CURRENT_LIST_DIR}/lcl_hadm_attack_detection.c
 )
 
 # Platform-specific include paths for this platform
@@ -19,6 +20,8 @@ set(PLATFORM_INCLUDES
     ${SDK_DIR}/drivers/ltc
     ${SDK_DIR}/drivers/port
     ${SDK_DIR}/drivers/tpm
+    ${SDK_DIR}/middleware/multicore/mcmgr/inc
+    ${SDK_DIR}/middleware/multicore/mcmgr/inc/platform/kw47b42
     ${SDK_DIR}/middleware/wireless/framework/Common
     ${SDK_DIR}/middleware/wireless/framework/platform/wireless_mcu
     ${SDK_DIR}/middleware/wireless/XCVR/drv
@@ -29,6 +32,7 @@ set(PLATFORM_INCLUDES
 # Platform-specific configuration for kw47_mcxw72x_nbu
 set(PLATFORM_DEFINES
     CPU_KW47B42ZB7AFTA_cm33_core1
+    HADM_ENABLE_ATTACK_DETECTION
 )
 
 set(PLATFORM_COMPILE_OPTIONS

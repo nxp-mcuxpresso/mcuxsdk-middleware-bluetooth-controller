@@ -196,6 +196,16 @@ osa_status_t Controller_SetConnNotificationMode(uint32_t mode);
  ********************************************************************************** */
 osa_status_t Controller_EnableSecurityFeature(void);
 
+/*! *********************************************************************************
+ * \brief  Configure the AM (Amplitude Modulation) attack detection buffers.
+ * \param[in]  num_buff         number of buffers to allocate for AM attack detection
+ * \param[in]  buff_size        size of each buffer in int32 words
+ * \param[in]  buff_start_addr  start address of the buffer region in NBU memory
+ *
+ * \return KOSA_StatusSuccess or KOSA_StatusError.
+ ********************************************************************************** */
+osa_status_t Controller_SetAttackDetectionBuffer(uint8_t num_buff, uint16_t buff_size, int32_t buff_start_addr);
+
 
 /*! *********************************************************************************
  * \brief  Get Next Link Layer event in us.

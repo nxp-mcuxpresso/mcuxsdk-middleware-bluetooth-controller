@@ -384,4 +384,14 @@ if(CONFIG_MCUX_COMPONENT_middleware.wireless.ble_controller_hybrid_gfsk)
     )
 endif()
 
+if(CONFIG_MCUX_COMPONENT_middleware.wireless.hadm_attack_detection)
+    mcux_add_source(
+        SOURCES src/hadm_attack_detection.c
+                interface/hadm_attack_detection.h
+    )
+    mcux_add_include(
+        INCLUDES interface
+    )
+endif()
+
 include(./CMakeLists_snps.txt)

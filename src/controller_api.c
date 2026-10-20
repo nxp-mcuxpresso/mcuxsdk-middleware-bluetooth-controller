@@ -57,6 +57,7 @@ typedef enum
     API_Controller_ReadMemory,
     API_Controller_SuspendResume,
     API_Controller_AntennaSwitching,
+    API_Controller_SetAttackDetectionBuffer,
     API_Last
 } PLATFORM_NbuApiId;
 
@@ -217,6 +218,24 @@ osa_status_t Controller_SetChannelSelectionAlgo2(bool enable)
     uint32_t     tab[1]     = {(uint32_t) enable};
     bool rpmsg_status = PLATFORM_NbuApiReq((uint8_t*)&ret, API_Controller_SetChannelSelectionAlgo2,
                                 (const uint8_t*)"\x01", tab, 4U);
+    assert(rpmsg_status);
+    (void)rpmsg_status;
+
+    if ( ret!=0 )
+    {
+        api_return = KOSA_StatusError;
+    }
+    return api_return;
+}
+
+osa_status_t Controller_SetAttackDetectionBuffer(uint8_t num_buff, uint16_t buff_size, int32_t buff_start_addr)
+{
+    osa_status_t api_return = KOSA_StatusSuccess;
+    int32_t      ret        = 0;
+    bool rpmsg_status;
+    uint32_t tab[3U] = {(uint32_t)num_buff, (uint32_t)buff_size, (uint32_t)buff_start_addr};
+    rpmsg_status = PLATFORM_NbuApiReq((uint8_t*)&ret, API_Controller_SetAttackDetectionBuffer,
+                                (const uint8_t*)"\x01\x02\x04", tab, 4U);
     assert(rpmsg_status);
     (void)rpmsg_status;
 

@@ -44,6 +44,7 @@ target_include_directories(ble_hadm_library
         ${SDK_DIR}/components/lists
         ${SDK_DIR}/components/osa
         ${SDK_DIR}/components/osa/config
+        ${SDK_DIR}/middleware/wireless/ble_controller/interface
 )
 
 # Warnings as errors

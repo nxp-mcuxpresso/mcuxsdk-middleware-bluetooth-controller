@@ -213,4 +213,3 @@ void Controller_AntennaSwitchingDeactivate(void)
     }
 #endif /* defined(NXP_RADIO_GEN) && (NXP_RADIO_GEN >= 470) */
 }
-

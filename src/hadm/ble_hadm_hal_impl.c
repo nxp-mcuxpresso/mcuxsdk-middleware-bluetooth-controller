@@ -173,6 +173,35 @@ void BLE_HADM_SetPhaseRotationOffset(BLE_HADM_PCTPhaseRotation_t *phaseRotation)
 #endif
 }
 
+void BLE_HADM_EnableAttackDetection(uint32 bmAttackDetection)
+{
+#if defined(HADM_ENABLE_ATTACK_DETECTION)
+    uint32 bm = bmAttackDetection;
+    uint32 idx = 0U;
+    boolean bit_enable;
+
+    lcl_hadm_attack_detection_set_bitmask(bmAttackDetection);
+    
+    while (idx < 32U)
+    {
+        bit_enable = (boolean)((bm & (1UL << idx)) != 0UL);
+        switch((HadmAttackDetectionBit_e)idx)
+        {
+            case HADM_ATTACK_DETECTION_BIT_AM:
+                lcl_hadm_set_am_attack_capabilities(bit_enable);
+                break;
+
+            default:
+                /* Misra rule */
+                break;
+        }
+        idx++;
+    }
+#else
+    (void)bmAttackDetection;
+#endif
+}
+
 uint32 BLE_HADM_SetPARamping(uint8 paRampingTime, uint8 paRampAntSwitch)
 {
     uint32 status = 0;

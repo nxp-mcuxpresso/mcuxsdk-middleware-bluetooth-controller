@@ -27,6 +27,7 @@
 #include "lcl_xcvr_simu.h"
 #endif
 #include "board.h"
+#include "lcl_hadm_attack_detection.h"
 
 #if !defined(CPU_KW47B42Z83AFTA_cm33_core1) && !defined(CPU_KW47B42ZB7AFTA_cm33_core1) && !defined(CPU_MCXW727CMFTA_cm33_core1) \
     && !defined(CPU_KW43B43ZC7MFP_NBU) && !defined(CPU_KW43B43ZC7MFT_NBU)
@@ -81,6 +82,8 @@
 #define HADM_HAL_T_SW_SUPPORTED         (2U)
 #define HADM_HAL_T_IP2_IPT_SUPPORTED    (0x007CU)
 #define HADM_HAL_T_SW_IPT_SUPPORTED     (4U)
+/* Set AM NADM Request bit in 8th bit of Packet_NADM field */
+#define SET_AM_NADM_REQUEST_BIT(x)   ((x) |= 0x80U)
 
 /* === Types =============================================================== */
 
@@ -755,6 +758,27 @@ BLE_HADM_HalCapabilities_t *lcl_hadm_get_capabilities(uint8_t isExperimental)
     }
 }
 
+#if defined(HADM_ENABLE_ATTACK_DETECTION)
+void lcl_hadm_set_am_attack_capabilities(boolean enabled)
+{
+    /* NADM_Random_Capability : 
+        bit 0 = phase-based NADM 
+        bit 1 = amplitude-based NADM
+    */
+    uint8_t value = (enabled) ? 3U : 1U; 
+
+    hadm_hal_capabilities.NADM_Random_Sequence_Capability = value;
+#ifdef HADM_ENABLE_EXPERIMENTAL_CAPABILITIES
+    hadm_hal_capabilities_experimental.NADM_Random_Sequence_Capability = value;
+#endif
+#if defined(NXP_RADIO_GEN) && (NXP_RADIO_GEN == 470)
+    /* On KW47, Mode 3 cannot be supported if AM Attack is enabled */
+    hadm_hal_capabilities.stepModeSupported = (!enabled) ? 1U : 0U;
+    hadm_hal_capabilities_experimental.stepModeSupported = (!enabled) ? 1U : 0U;
+#endif
+}
+#endif /* defined(HADM_ENABLE_ATTACK_DETECTION) */
+
 BLE_HADM_STATUS_t lcl_hadm_check_config(const BLE_HADM_SubeventConfig_t *hadm_config)
 {   
     if((hadm_config->stepsNb > HADM_MAX_NB_STEPS) || (hadm_config->stepsNb < HADM_MIN_NB_STEPS))
@@ -1145,6 +1169,16 @@ BLE_HADM_STATUS_t lcl_hadm_run_measurement(const BLE_HADM_SubeventConfig_t *hadm
 #endif
 
         DEBUG_PIN1_PULSE
+
+#ifdef HADM_ENABLE_ATTACK_DETECTION
+        if((hadm_meas_p->config_p->rttTypes != HADM_RTT_TYPE_CS_AA_ONLY_TIMING) &&
+           ((hadm_meas_p->config_p->rttMode == HADM_STEP_MODE1) || (hadm_meas_p->config_p->rttMode == HADM_STEP_MODE3)))
+        {
+            /* Enable AM attack for subevent that contain RTT packets with non-zero payload */
+            lcl_hadm_attack_detection_init();
+            rsm_config_p->iq_out_sel = XCVR_RSM_IQ_OUT_CIC;
+        }
+#endif
 
         if (HADM_IS_RSM_OPTIM_INACTIVE(hadm_config_p) ||
             (hadm_config_p->subeventIdx == 0U))
@@ -1830,8 +1864,11 @@ static BLE_HADM_STATUS_t lcl_hadm_get_step_results(uint16_t n_steps_required, ha
     int ap;
     uint32_t iq[HADM_MAX_NB_ANTENNA_PATHS+1U];
 
+#ifdef HADM_ENABLE_ATTACK_DETECTION
+    uint8_t nbr_steps_for_attack_detection = 0U;
+#endif
     assert(circ_buff_p->curr_step_idx < hadm_meas_p->config_p->stepsNb);
-    
+
     if (circ_buff_p->curr_step_idx > 0U)
     {
         hadm_meas_p->result_p = lcl_hadm_utils_get_result_buffer();
@@ -2046,6 +2083,28 @@ static BLE_HADM_STATUS_t lcl_hadm_get_step_results(uint16_t n_steps_required, ha
                         *res_buff_p++ = BLE_HADM_STEP3_REPORT_SIZE(hadm_meas_p->n_ap); /* Step_Data_Length */
                     }
                     *res_buff_p++ = (((nadm_symb_err << 4U) & 0xF0U) | (uint8_t)HADM_SET_RTT_AA_QUALITY(rtt_data.rtt_vld)); /* Payload_errors[7:4] | Packet_AA_Quality[3:0] (1 byte) */
+
+#ifdef HADM_ENABLE_ATTACK_DETECTION
+                    if(lcl_hadm_attack_detection_is_possible())
+                    {
+                        if(rtt_data.rtt_vld && (hadm_meas_p->config_p->rttTypes != HADM_RTT_TYPE_CS_AA_ONLY_TIMING))
+                        {
+                            if(lcl_hadm_attack_detection_is_enabled(1UL << (uint32_t)HADM_ATTACK_DETECTION_BIT_AM))
+                            {
+                                SET_AM_NADM_REQUEST_BIT(nadm_metric);
+                                nbr_steps_for_attack_detection++;
+                            }
+                            else
+                            {
+                                /* Attack detection is not possible if:
+                                * - DMA transfer is halted to prevent buffer overflow (no iq samples available)
+                                * - Or application did not configure a valid buffer for attack detection
+                                */
+                                nadm_metric = 0xFFU; /* Invalidate NADM in both cases */
+                            }
+                        }
+                    }
+#endif
                     *res_buff_p++ = nadm_metric; /* Packet_NADM */
                     *res_buff_p++ = (uint8_t)HADM_SET_RTT_RSSI(rtt_data.rtt_vld, (int8_t)rssi_nb); /* Packet_RSSI (1 byte) */
                     HADM_SET_RTT_TS_DIFF(rtt_data.rtt_vld, rtt_ts, res_buff_p); /* ToX-ToX time diff (2 bytes) */
@@ -2157,6 +2216,13 @@ static BLE_HADM_STATUS_t lcl_hadm_get_step_results(uint16_t n_steps_required, ha
     
     DEBUG_PIN1_CLR
 
+#ifdef HADM_ENABLE_ATTACK_DETECTION
+    if((nbr_steps_for_attack_detection > 0U))
+    {
+        /* Request app core to calculate SW NADM scores for the completed steps */
+        lcl_hadm_attack_detection_trigger_algorithm(nbr_steps_for_attack_detection);
+    }
+#endif
     return HADM_HAL_SUCCESS;
 }
 
@@ -2271,6 +2337,11 @@ void RSM_INT_IRQHandler(void)
                 else
                 {
                     type = HADM_EVENT_SYNC_DONE;
+
+#ifdef HADM_ENABLE_ATTACK_DETECTION
+                    /* Start DMA capture after mode0 steps are complete. */
+                    lcl_hadm_attack_detection_start_dma(0U);
+#endif
                     if (hadm_meas_p->pkt_ram.step_config.curr_step_idx < hadm_meas_p->config_p->stepsNb)
                     {
                         /* Push more config steps if needed */
@@ -2292,6 +2363,14 @@ void RSM_INT_IRQHandler(void)
             {
                 uint8_t steps_to_process; /* HW workaround, see note in lcl_hadm_get_step_results */
                 bool_t shorten_last_step_processing = FALSE;
+
+#ifdef HADM_ENABLE_ATTACK_DETECTION
+                if((hadm_meas_p->pkt_ram.nb_irq_steps_handled > 0U) || // fix for not working with 2 mode0 steps
+                    (hadm_meas_p->config_p->mode0Nb < (hadm_meas_p->pkt_ram.nb_irq_steps_postponed + 1U) * hadm_meas_p->pkt_ram.nb_steps_before_irq))
+                {
+                    lcl_hadm_attack_detection_process_iq_buff();
+                }
+#endif
 
                 /* Step interrupt */
                 if (hadm_meas_p->pkt_ram.step_config.curr_step_idx < hadm_meas_p->config_p->stepsNb)
@@ -2333,6 +2412,10 @@ void RSM_INT_IRQHandler(void)
 #endif
                     type = HADM_EVENT_EOS;
                 }
+
+#ifdef HADM_ENABLE_ATTACK_DETECTION
+                lcl_hadm_attack_detection_update_buff_idx();
+#endif
                 hadm_meas_p->pkt_ram.nb_irq_steps_handled++;
             }
         }
@@ -2346,7 +2429,11 @@ void RSM_INT_IRQHandler(void)
     {
         /* Stop or abort Subevent */
         lcl_hadm_measurement_shutdown(hadm_meas_p, hal_status != HADM_HAL_SUCCESS);
-        
+
+#ifdef HADM_ENABLE_ATTACK_DETECTION
+        lcl_hadm_attack_detection_deinit();
+#endif
+
          /* Perform post-capture remaining actions:
          *   - Populate hadm_info fields related to mode 0
          *   - Populate debug flags
@@ -2405,7 +2492,8 @@ void RSM_INT_IRQHandler(void)
     DEBUG_PIN0_CLR
 }
 
-#ifdef HADM_CFO_COMP_PER_STEP_VIA_FOM
+#if defined(HADM_CFO_COMP_PER_STEP_VIA_FOM) || defined(HADM_ENABLE_ATTACK_DETECTION)
+/* This interrupt handler is triggered by the TSM each time */
 void BRF_INT_IRQHandler(void)
 {
     uint32_t irq_status = XCVR_MISC->XCVR_STATUS;
@@ -2415,9 +2503,41 @@ void BRF_INT_IRQHandler(void)
         /* Write one to clear status bit */
         XCVR_MISC->XCVR_STATUS = XCVR_MISC_XCVR_STATUS_TSM_IRQ0_MASK;
         hadm_meas_t *hadm_meas_p = hadm_device.active_meas_p;
-        hadm_proc_t *hadm_proc = &hadm_procs[hadm_meas_p->config_p->connIdx];
+        uint32_t rsm_curr_step = LCL_HAL_RSM_GET_CURRENT_STEP;
+        BLE_HADM_Chan_Mode_PmExt_AntPerm_t *step_config_p;
+#ifdef HADM_ENABLE_ATTACK_DETECTION
+        if (lcl_hadm_attack_detection_is_possible())
+        {
+            step_config_p = &hadm_meas_p->config_p->chModePmAntMap[rsm_curr_step];
+            switch (step_config_p->mode)
+            {
+                case HADM_STEP_MODE1:
+                    /* Set capture point for best RTT packet IQ quality.
+                     * This is not compatible with mode3 as PCT amplitude and TQI would be degraded.
+                     */
+                    LCL_HAL_SET_IQ_CAPTURE_POINT(XCVR_RSM_IQ_OUT_CIC);
+                    break;
+                case HADM_STEP_MODE3:
+                    /* Set capture point for best compromise for packet vs tone IQ.
+                     * Less efficient for packet IQ capture than XCVR_RSM_IQ_OUT_CIC but still acceptable for PCT capture.
+                     */
+                    LCL_HAL_SET_IQ_CAPTURE_POINT(XCVR_RSM_IQ_OUT_ACQ_CHF);
+                    break;
+                default:
+                    /* Set capture point for best PCT quality (when no attack detection required) */
+                    LCL_HAL_SET_IQ_CAPTURE_POINT(XCVR_RSM_IQ_OUT_FRAC_CORR);
+                    break;
+            }
+        }
+        else
+        {
+            /* Set capture point for best PCT quality (when no attack detection required) */
+            LCL_HAL_SET_IQ_CAPTURE_POINT(XCVR_RSM_IQ_OUT_FRAC_CORR);
+        }
+#endif
+#if defined(HADM_CFO_COMP_PER_STEP_VIA_FOM)
         bool_t compensate_cfo = (hadm_meas_p->config_p->role != HADM_ROLE_REFLECTOR) && (hadm_proc->ppm != 0) && ((hadm_meas_p->debug_flags & HADM_DBG_FLG_CFO_COMP_DIS) == 0U);
-
+        hadm_proc_t *hadm_proc = &hadm_procs[hadm_meas_p->config_p->connIdx];
         if (compensate_cfo)
         {
             uint32_t rsm_curr_step = LCL_HAL_RSM_GET_CURRENT_STEP;
@@ -2432,6 +2552,7 @@ void BRF_INT_IRQHandler(void)
                 (void)lcl_hadm_apply_cfo_hw_per_step(cfo_hw);
             }
         }
+#endif
     }
 
 }

@@ -657,6 +657,13 @@ BLE_HADM_SubeventConfig_t* BLE_HADM_GetConfigBuffer(void);
  */
 void BLE_HADM_ReleaseConfigBuffer(BLE_HADM_SubeventConfig_t **config_p);
 
+/*!
+ * Abstract function that needs to be implemented by the HW-specific HAL implementation.
+ * This API allows to enable or disable the AM attack detection feature.
+ * bmAttackDetection: bitmask controlling attack detection (non-zero = enable, 0 = disable)
+ */
+void BLE_HADM_EnableAttackDetection(uint32 bmAttackDetection);
+
 #ifdef __cplusplus
 }
 #endif
