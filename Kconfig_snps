@@ -5,6 +5,22 @@ menuconfig MCUX_COMPONENT_middleware.wireless.snps_ll
     bool "snps_ll"
 
     if MCUX_COMPONENT_middleware.wireless.snps_ll
+        # MCXW23 and MCXW25 use different, incompatible revisions of the link
+        # layer. Exactly one of the two below is enabled, from the device.
+        config MCUX_COMPONENT_middleware.wireless.snps_ll.mcxw23
+            bool
+            default y
+            depends on MCUX_HW_DEVICE_MCXW235 || MCUX_HW_DEVICE_MCXW236
+            help
+              DWC_ble154combo 1.x link layer for MCXW23.
+
+        config MCUX_COMPONENT_middleware.wireless.snps_ll.mcxw25
+            bool
+            default y
+            depends on MCUX_HW_DEVICE_MCXW256 || MCUX_HW_DEVICE_MCXW257
+            help
+              DWC_ble154combo 2.01a link layer for MCXW25.
+
         choice MCUX_COMPONENT_middleware.wireless.snps_ll_selection
             prompt "selection"
             default MCUX_COMPONENT_middleware.wireless.snps_ll_os if ! MCUX_COMPONENT_component.osa_bm
