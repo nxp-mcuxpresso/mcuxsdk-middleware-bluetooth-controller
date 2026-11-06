@@ -188,6 +188,8 @@ typedef struct TBleHadmConfiguration_tag
 {
     uint16                  uiConnHandle;
     uint8                   ucConfigId;
+    uint8                   ucActiveRole;
+    uint16                  uiModeChangeProcCnt;
     TBleHadmConfigState_t   eConfigState;    /* State of the configuration */
     TBleHadmProcState_t     eProcState;      /* State of the CS procedure running on thuis configuration */
     uint16                  uiFlags;         /* Utility flags for runtime operation */
