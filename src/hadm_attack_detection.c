@@ -50,10 +50,9 @@
 #define IQ_SAMPLES_TO_USE_BEFORE_PAYLOAD (NUM_BITS_TO_USE_BEFORE_PAYLOAD * NUM_IQ_SAMPLES_PER_BIT)
 #define IQ_SAMPLES_TO_USE_TOTAL          (IQ_SAMPLES_TO_USE_BEFORE_PAYLOAD + IQ_SAMPLES_TO_USE_FROM_PAYLOAD)
 
-/* Values for determining a NADM score from AM Attack DFT */
-#define DFT_ATTACK_THRESHOLD  (1277)  /* DFT score threshold for determining attack likeliness */
-#define DFT_NO_ATTACK_AVERAGE (152)   /* Average DFT for non-attacked signals */
-#define DFT_STEP_SIZE         ((DFT_ATTACK_THRESHOLD - DFT_NO_ATTACK_AVERAGE) / 3) /* Range between NADM regions for a DFT value */
+/* Number of PHY modes and role indices used for the DFT parameter lookup table */
+#define DFT_PARAM_PHY_COUNT  (3U) /* HADM_RTT_PHY_1MBPS, HADM_RTT_PHY_2MBPS, HADM_RTT_PHY_2MBPS_2BT */
+#define DFT_PARAM_ROLE_COUNT (2U) /* 0 = initiator, 1 = reflector/sniffer */
 
 /* HCI event opcodes for NADM value injection */
 #define HCI_PKT_TYPE_EVENT                        (0x04)
@@ -69,11 +68,28 @@
 
 /* === Types =============================================================== */
 
+/* DFT parameter lookup table shared between the MCMGR callback and calculate_scores.
+ * Indexed by [phy][role_idx]: phy in 0..DFT_PARAM_PHY_COUNT-1, role_idx 0=initiator 1=reflector. */
+static const uint16_t s_dft_thresholds[DFT_PARAM_PHY_COUNT][DFT_PARAM_ROLE_COUNT] =
+{
+    /* HADM_RTT_PHY_1MBPS     */ { 1277U, 1277U },
+    /* HADM_RTT_PHY_2MBPS     */ { 3981U, 4589U },
+    /* HADM_RTT_PHY_2MBPS_2BT */ { 7471U, 6386U },
+};
+static const uint16_t s_dft_averages[DFT_PARAM_PHY_COUNT][DFT_PARAM_ROLE_COUNT] =
+{
+    /* HADM_RTT_PHY_1MBPS     */ { 380U,  159U },
+    /* HADM_RTT_PHY_2MBPS     */ { 591U,  164U },
+    /* HADM_RTT_PHY_2MBPS_2BT */ { 1981U, 343U },
+};
+
 #if defined(gPlatformHciUseWorkqueueRxProcessing_d) && (gPlatformHciUseWorkqueueRxProcessing_d == 1)
 typedef struct
 {
-    uint8_t buff_idx;
-    uint8_t n_steps;
+    uint8_t  buff_idx;
+    uint8_t  n_steps;
+    uint16_t dft_threshold;
+    uint16_t dft_average;
 } attack_detection_request_t;
 #endif
 
@@ -99,7 +115,7 @@ typedef enum
 #if defined(gPlatformHciUseWorkqueueRxProcessing_d) && (gPlatformHciUseWorkqueueRxProcessing_d == 1)
 static void attack_detection_work_handler(fwk_work_t *work);
 #endif
-static void attack_detection_calculate_scores (uint8_t iq_buff_idx, uint8_t n_steps);
+static void attack_detection_calculate_scores(uint8_t iq_buff_idx, uint8_t n_steps, uint16_t dft_threshold, uint16_t dft_average);
 static nadm_t attack_detection_get_final_nadm(nadm_t nadm_phase);
 static void attack_detection_mcmgr_callback(mcmgr_core_t coreNum, uint16_t event_data, void *context);
 
@@ -273,10 +289,11 @@ uint8_t hadm_attack_detection_init()
 }
 
 /* === Private APIs ========================================================== */
-static void attack_detection_calculate_scores(uint8_t iq_buff_idx, uint8_t n_steps)
+static void attack_detection_calculate_scores(uint8_t iq_buff_idx, uint8_t n_steps, uint16_t dft_threshold, uint16_t dft_average)
 {
     int iq_idx; /* index into the iq sample buffer */
     int32_t* iq_buff; /* stores the start address of the iq sample buffer */
+    uint16_t dft_step_size = (dft_threshold - dft_average) / 3U;
 
     iq_idx = 0;
     iq_buff = iq_sample_buffer + (iq_buff_idx * IQ_SAMPLE_BUFF_SIZE_IN_WORDS);
@@ -379,13 +396,13 @@ static void attack_detection_calculate_scores(uint8_t iq_buff_idx, uint8_t n_ste
 
             if(!FIFO_IS_FULL(attack_detection_nadm_fifo))
             {
-                if(dft <= DFT_NO_ATTACK_AVERAGE)
+                if(dft <= (uint32_t)dft_average)
                 {
                     nadm_amp = NADM_ATTACK_EXTREMELY_UNLIKELY;
                 }
                 else
                 {
-                    nadm_amp = (nadm_t)(MIN(NADM_ATTACK_EXTREMELY_LIKELY, ((dft - DFT_NO_ATTACK_AVERAGE) / DFT_STEP_SIZE)));
+                    nadm_amp = (nadm_t)(MIN(NADM_ATTACK_EXTREMELY_LIKELY, ((dft - (uint32_t)dft_average) / (uint32_t)dft_step_size)));
                 }
 
                 FIFO_PUSH(attack_detection_nadm_fifo, nadm_amp);
@@ -461,7 +478,7 @@ static void attack_detection_work_handler(fwk_work_t *work)
     {
         FIFO_POP(attack_detection_request_fifo, request);
 
-        attack_detection_calculate_scores(request.buff_idx, request.n_steps);
+        attack_detection_calculate_scores(request.buff_idx, request.n_steps, request.dft_threshold, request.dft_average);
 
         /* Mark the buffers free so NBU can re-use them*/
         PLATFORM_RemoteActiveReq();
@@ -473,19 +490,32 @@ static void attack_detection_work_handler(fwk_work_t *work)
 
 static void attack_detection_mcmgr_callback(mcmgr_core_t coreNum, uint16_t event_data, void *context)
 {
+    /* Decode the 16-bit event word (see lcl_hadm_attack_detection.c for encoding):
+     *  [7:0]   n_steps
+     *  [9:8]   buff_idx
+     *  [10]    role_idx  (0 = initiator, 1 = reflector/sniffer)
+     *  [12:11] phy       (BLE_HADM_rttPhyMode_t)
+     *  [15:13] reserved */
+    uint8_t  n_steps   =  (uint8_t)(event_data & 0x00FFU);
+    uint8_t  buff_idx  =  (uint8_t)((event_data >> 8U)  & 0x03U);
+    uint8_t  role_idx  =  (uint8_t)((event_data >> 10U) & 0x01U);
+    uint8_t  phy       =  (uint8_t)((event_data >> 11U) & 0x03U);
+    uint16_t dft_threshold = s_dft_thresholds[phy][role_idx];
+    uint16_t dft_average   = s_dft_averages[phy][role_idx];
+
 #if defined(gPlatformHciUseWorkqueueRxProcessing_d) && (gPlatformHciUseWorkqueueRxProcessing_d == 1)
     if(!FIFO_IS_FULL(attack_detection_request_fifo))
     {
         attack_detection_request_t request;
-        request.buff_idx = ((event_data & 0xFF00U) >> 8U);
-        request.n_steps = event_data & 0x00FFU;
+        request.buff_idx       = buff_idx;
+        request.n_steps        = n_steps;
+        request.dft_threshold  = dft_threshold;
+        request.dft_average    = dft_average;
         FIFO_PUSH(attack_detection_request_fifo, request);
     }
     WORKQ_Submit(&attack_detection_work);
 #else
-    uint8_t buff_idx = ((event_data & 0xFF00U) >> 8U);
-    uint8_t n_steps = event_data & 0x00FFU;
-    attack_detection_calculate_scores(buff_idx, n_steps);
+    attack_detection_calculate_scores(buff_idx, n_steps, dft_threshold, dft_average);
     iq_buff_status[buff_idx] = IQ_BUFFER_STATUS_FREE;
 #endif
 }

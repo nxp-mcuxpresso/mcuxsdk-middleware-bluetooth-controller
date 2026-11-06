@@ -26,7 +26,9 @@ typedef struct
     uint8_t  curr_buff_idx;        /* Index of the active buffer that contains IQ samples to be processed by the app core */
     uint8_t  next_buff_idx;        /* Index of the next buffer to be filled by DMA */
     uint32_t dma_tx_count;         /* The amount of words that have been transferred via DMA to the active buffer pointed by curr_buff_idx */
-    uint32_t bitmask_attack;       /* Bitmask of enabled attacks */ 
+    uint32_t bitmask_attack;       /* Bitmask of enabled attacks */
+    uint8_t  phy;                  /* RTT PHY mode (BLE_HADM_rttPhyMode_t) for the active subevent */
+    uint8_t  role_idx;             /* Role index: 0 = initiator, 1 = reflector/sniffer */
 } hadm_attack_detection_context_t;
 
 typedef enum
@@ -201,13 +203,32 @@ void lcl_hadm_attack_detection_trigger_algorithm(uint8_t n_steps_for_attack_dete
     /* Mark the buffer as used */
     iq_buff_status[hadm_attack_detection.curr_buff_idx] = IQ_BUFFER_STATUS_IN_USE;
 
-    /* Lower 8bits: n_steps, Upper 8bits: buff_idx*/
-    eventData = (uint16_t)n_steps_for_attack_detection | ((uint16_t)hadm_attack_detection.curr_buff_idx << 8U);
+    /* Event data bit layout (16 bits total):
+     *  [7:0]   n_steps   (up to 255 steps)
+     *  [9:8]   buff_idx  (0-2, fits in 2 bits)
+     *  [10]    role_idx  (0 = initiator, 1 = reflector/sniffer)
+     *  [12:11] phy       (BLE_HADM_rttPhyMode_t, values 0-2, fits in 2 bits)
+     *  [15:13] reserved  */
+    eventData = (uint16_t)n_steps_for_attack_detection;
+    eventData |= ((uint16_t)(hadm_attack_detection.curr_buff_idx & 0x03U) << 8U);
+    eventData |= ((uint16_t)(hadm_attack_detection.role_idx      & 0x01U) << 10U);
+    eventData |= ((uint16_t)(hadm_attack_detection.phy           & 0x03U) << 11U);
 
     /* Trigger attack detection algorithm on application core via registered callback */
     if (s_attack_detection_trigger_cb != NULL)
     {
         s_attack_detection_trigger_cb(eventData); /* 5us */
+    }
+}
+
+void lcl_hadm_attack_detection_set_dft_params(BLE_HADM_rttPhyMode_t phy, BLE_HADM_role_t role)
+{
+    /* Store phy and role index so they can be encoded into the MCMGR event data word.
+     * The app core performs the actual threshold/average lookup from the same table. */
+    if ((uint32_t)phy < (uint32_t)HADM_RTT_PHY_MAX)
+    {
+        hadm_attack_detection.phy      = (uint8_t)phy;
+        hadm_attack_detection.role_idx = (role == HADM_ROLE_INITIATOR) ? 0U : 1U;
     }
 }
 

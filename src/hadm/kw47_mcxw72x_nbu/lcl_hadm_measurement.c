@@ -1175,6 +1175,7 @@ BLE_HADM_STATUS_t lcl_hadm_run_measurement(const BLE_HADM_SubeventConfig_t *hadm
            ((hadm_meas_p->config_p->rttMode == HADM_STEP_MODE1) || (hadm_meas_p->config_p->rttMode == HADM_STEP_MODE3)))
         {
             /* Enable AM attack for subevent that contain RTT packets with non-zero payload */
+            lcl_hadm_attack_detection_set_dft_params(hadm_meas_p->config_p->rttPhy, hadm_config_p->role);
             lcl_hadm_attack_detection_init();
             rsm_config_p->iq_out_sel = XCVR_RSM_IQ_OUT_CIC;
         }
