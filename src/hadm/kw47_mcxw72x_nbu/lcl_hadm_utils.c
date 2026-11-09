@@ -4,7 +4,7 @@
  * This file implements some utility functions for HADM
  */
 /*
- * Copyright 2024 NXP
+ * Copyright 2024-2026 NXP
  * SPDX-License-Identifier: BSD-3-Clause
  */
 

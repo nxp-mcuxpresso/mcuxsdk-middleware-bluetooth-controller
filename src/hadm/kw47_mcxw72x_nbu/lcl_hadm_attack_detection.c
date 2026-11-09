@@ -1,6 +1,8 @@
 /*
  * Copyright 2026 NXP
  *
+ * SPDX-License-Identifier: BSD-3-Clause
+ *
  * @file hadm_attack_detection_nbu.c
  *
  * This file implements AM attack detection feature for HADM

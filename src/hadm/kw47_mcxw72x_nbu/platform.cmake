@@ -1,3 +1,6 @@
+# Copyright 2026 NXP
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Platform-specific files for this platform
 set(PLATFORM_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/lcl_hadm_measurement.c
