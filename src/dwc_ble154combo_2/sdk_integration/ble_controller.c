@@ -6,8 +6,6 @@
 #include "fsl_device_registers.h"
 #include "fsl_common.h"
 #include "fsl_clock.h"
-#include "fsl_power.h"
-#include "fsl_system.h"
 #include "event_manager.h"
 #include "hci.h"
 #include "ll_intf.h"
@@ -15,18 +13,50 @@
 #include "ble_controller_lowlevel.h"
 #include "os_wrapper.h"
 
+/*
+ * Note on fsl_power.h / fsl_system.h: the MCXW23 copy of this file
+ * (src/snps/) includes both, but neither exists on MCXW25 (power management
+ * is SPC0/CMC, there is no fsl_system.h) and neither was actually used by
+ * any code in this file. They are therefore dropped rather than guarded.
+ */
+
 #ifdef DUMP_HCI
-#include "fsl_usart.h"
+#include "fsl_lpuart.h"
 #endif /* DUMP_HCI */
 #if defined(DEBUG_HCI)
 #include "fsl_debug_console.h"
 #endif
 
 #ifdef DUMP_HCI
-#define DUMP_UART       USART2
-#define DUMP_UART_CLK   kFRO12M_to_FLEXCOMM2
-#define DUMP_UART_RESET kFC2_RST_SHIFT_RSTn
+/*
+ * MCXW25 has LPUART instead of the LPC USART/FLEXCOMM block used on MCXW23,
+ * so the HCI dump port moves from USART2 to LPUART2 (LPUART0/1 are the debug
+ * console and the HCI transport on frdmmcxw25). There is no CLOCK_AttachClk /
+ * RESET_PeripheralReset equivalent to call here: on MCXW25 peripheral clock
+ * gating and release-from-reset go through MRCC0 and are already handled by
+ * the board clock_config.c, so only LPUART_Init() remains below.
+ *
+ * TODO: the source clock frequency is hardcoded to the 12 MHz FRO divider
+ * value inherited from MCXW23. Replace DUMP_UART_CLK_FREQ with
+ * CLOCK_GetIpFreq(kCLOCK_Lpuart2) once the MCXW25 pin mux for this port is
+ * defined, and add the pin mux to the board layer.
+ */
+#define DUMP_UART           LPUART2
+#define DUMP_UART_CLK_FREQ  12000000u
 #endif /* DUMP_HCI */
+
+/*
+ * assert_equal() is an NXP debug helper that prints the expected and the
+ * actual value before asserting. On MCXW23 it is provided by
+ * system_MCXW236.h (pulled in via fsl_system.h), but MCXW25 has no
+ * fsl_system.h and system_MCXW257.h does not define it - nor is the
+ * __assert_equal_func() it relies on implemented anywhere in the SDK for this
+ * device. Fall back to a plain assert so the check is still performed; only
+ * the value print is lost.
+ */
+#ifndef assert_equal
+#define assert_equal(a, b) assert((a) == (b))
+#endif
 
 static blecHostHciRecvCallback_t blecHostHciRecvCallback = NULL;
 
@@ -139,13 +169,19 @@ static inline uint8_t IsInterrupt()
 }
 #endif
 
-static void Hci_transport_send_packet(ble_buff_hdr_t *ptr_evnt_hdr)
+/*
+ * Returns uint8_t to match hci_trnsprt_cbk in the 2.01a hci.h. The MCXW23
+ * (1.x) link layer declared this callback as returning void, so the MCXW23
+ * copy of this function is a void function. The value is the status of
+ * hci_transport_send_pckt() when the HCI transport owns the packet; on all
+ * other paths the packet is consumed locally and SUCCESS is reported.
+ */
+static uint8_t Hci_transport_send_packet(ble_buff_hdr_t *ptr_evnt_hdr)
 {
 #if (USE_HCI_TRANSPORT)
     if (hci_transport_initialized())
     {
-        hci_transport_send_pckt(ptr_evnt_hdr);
-        return;
+        return hci_transport_send_pckt(ptr_evnt_hdr);
     }
 #endif
 
@@ -157,12 +193,12 @@ static void Hci_transport_send_packet(ble_buff_hdr_t *ptr_evnt_hdr)
         PrintDeferredHciBufs(); /* make sure pending HCI buffers are printed out and freed*/
 #endif
         debug_hci_printf("\n ptr_evnt_hdr == NULL. HCI Reset?\n");
-        return;
+        return (uint8_t)SUCCESS;
     }
 
     if (blecHostHciRecvCallback == NULL)
     {
-        return;
+        return (uint8_t)SUCCESS;
     }
 
     blec_hciPacketType_t packetType = kBLEC_HciCommandPacket;
@@ -189,12 +225,12 @@ static void Hci_transport_send_packet(ble_buff_hdr_t *ptr_evnt_hdr)
         debug_hci_printf("ERROR: unsupported hciPacketType_t %x\n", ptr_evnt_hdr->ble_hdr_flags);
         assert(FALSE);
         ll_intf_free_ll_pkt_hndlr(ptr_evnt_hdr);
-        return;
+        return (uint8_t)SUCCESS;
     }
 
 #ifdef DUMP_HCI
-    USART_WriteBlocking(DUMP_UART, (uint8_t *)(&packetType), 1);
-    USART_WriteBlocking(DUMP_UART, (uint8_t *)(ptr_evnt_hdr->buff_start), ptr_evnt_hdr->data_size);
+    (void)LPUART_WriteBlocking(DUMP_UART, (uint8_t *)(&packetType), 1);
+    (void)LPUART_WriteBlocking(DUMP_UART, (uint8_t *)(ptr_evnt_hdr->buff_start), ptr_evnt_hdr->data_size);
 #endif /* DUMP_HCI */
 
 #ifdef DEBUG_HCI
@@ -232,6 +268,8 @@ static void Hci_transport_send_packet(ble_buff_hdr_t *ptr_evnt_hdr)
     }
 
     ll_intf_free_ll_pkt_hndlr(ptr_evnt_hdr);
+
+    return (uint8_t)SUCCESS;
 }
 
 blec_result_t BLEController_ProcessHciPacket(blec_hciPacketType_t packetType, void *pPacket, uint16_t packetSize)
@@ -261,8 +299,8 @@ blec_result_t BLEController_ProcessHciPacket(blec_hciPacketType_t packetType, vo
     }
 
 #ifdef DUMP_HCI
-    USART_WriteBlocking(DUMP_UART, (uint8_t *)(&packetType), 1);
-    USART_WriteBlocking(DUMP_UART, (uint8_t *)(pPacket), packetSize);
+    (void)LPUART_WriteBlocking(DUMP_UART, (uint8_t *)(&packetType), 1);
+    (void)LPUART_WriteBlocking(DUMP_UART, (uint8_t *)(pPacket), packetSize);
 #endif /* DUMP_HCI */
 
     /*Packet Length*/
@@ -380,8 +418,18 @@ blec_result_t BLEController_Init(blecHostHciRecvCallback_t callback,
 
     const int ll_irq_prio = NVIC_GetPriority(BLE_LL_IRQn);
 
-    /* Make sure LL interrupt has the highest priority (only check enabled interrupts). This is a prerequisite of the system. */
-    for (int irq = 0; irq <= CDOG_IRQn; irq++)
+    /*
+     * Make sure LL interrupt has the highest priority (only check enabled
+     * interrupts). This is a prerequisite of the system.
+     *
+     * MCXW23 bounds this loop with CDOG_IRQn, which happens to be its last
+     * device interrupt. MCXW25 has no CDOG, so the bound is derived from
+     * NUMBER_OF_INT_VECTORS instead: the first 16 vector table entries are
+     * the Cortex-M system exceptions, so the device IRQ numbers run from 0 to
+     * NUMBER_OF_INT_VECTORS - 16 - 1. This covers every device interrupt
+     * rather than relying on a particular peripheral being last.
+     */
+    for (int irq = 0; irq < (NUMBER_OF_INT_VECTORS - 16); irq++)
     {
         if(NVIC_GetEnableIRQ(irq) &&
                 irq != BLE_LL_IRQn &&
@@ -461,17 +509,14 @@ blec_result_t BLEController_Init(blecHostHciRecvCallback_t callback,
     blecHostHciRecvCallback = callback;
 
 #ifdef DUMP_HCI
-    usart_config_t userConfig;
+    lpuart_config_t userConfig;
 
-    CLOCK_AttachClk(DUMP_UART_CLK);
-    RESET_PeripheralReset(DUMP_UART_RESET);
-
-    USART_GetDefaultConfig(&userConfig);
+    LPUART_GetDefaultConfig(&userConfig);
     userConfig.enableTx     = true;
     userConfig.enableRx     = true;
     userConfig.baudRate_Bps = 460800;
 
-    USART_Init(DUMP_UART, &userConfig, 12000000u);
+    (void)LPUART_Init(DUMP_UART, &userConfig, DUMP_UART_CLK_FREQ);
 #endif
     return kBLEC_Success;
 }
