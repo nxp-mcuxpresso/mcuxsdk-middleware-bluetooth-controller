@@ -782,6 +782,10 @@ BLE_HADM_STATUS_t lcl_hadm_check_config(const BLE_HADM_SubeventConfig_t *hadm_co
     if (hadm_config->connIdx >= HADM_MAX_NB_CONNECTIONS)
     {   goto config_error; }
 
+    /* Inline phase return (IPT) is only valid for the reflector role */
+    if ((hadm_config->inlinePhaseReturn != 0U) && (hadm_config->role != HADM_ROLE_REFLECTOR))
+    {   goto config_error; }
+
     return HADM_HAL_SUCCESS;
     
 config_error:
