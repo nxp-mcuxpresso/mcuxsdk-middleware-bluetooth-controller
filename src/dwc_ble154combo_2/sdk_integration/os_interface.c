@@ -1,4 +1,4 @@
-/* Copyright 2021-2025 NXP
+/* Copyright 2021-2026 NXP
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
@@ -7,6 +7,14 @@
 #include "fsl_os_abstraction.h"
 #include <limits.h>
 #include <assert.h>
+
+/*
+ * assert_equal() is provided by system_MCXW236.h on MCXW23, but MCXW25 has no
+ * equivalent helper. Fall back to a plain assert, as done in ble_controller.c.
+ */
+#ifndef assert_equal
+#define assert_equal(a, b) assert((a) == (b))
+#endif
 
 #define OS_INTERFACE_NB_OF_TASKS 2
 #define OS_INTERFACE_NB_OF_SEMAPHORES 2
