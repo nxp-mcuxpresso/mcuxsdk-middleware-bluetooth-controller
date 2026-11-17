@@ -15,6 +15,7 @@
 /* === Includes ============================================================ */
 #include "ll_types.h" /* maps LL types to SDK types */
 #include "ble_hadm_hal.h"
+#include "lcl_hadm_attack_detection.h" /* HADM_ENABLE_ATTACK_DETECTION */
 
 /* === Types =============================================================== */
 
@@ -39,6 +40,14 @@
 /* -- KW43 HW features */
 /* Enable hardware phase compensation */
 // #define SUPPORT_HW_RX_PHASE_COMPENSATION
+#endif
+
+/* Per-step high-priority TSM IRQ (BRF_INT) is needed for:
+ *  - CFO compensation via FOM (initiator/sniffer only)
+ *  - per-step IQ capture point switching for AM attack detection (all roles)
+ */
+#if defined(HADM_CFO_COMP_PER_STEP_VIA_FOM) || defined(HADM_ENABLE_ATTACK_DETECTION)
+#define HADM_ENABLE_PER_STEP_HIPRIO_IRQ
 #endif
 
 #define HADM_TPM                   TPM2
@@ -273,9 +282,11 @@ BLE_HADM_SubeventResultsData_t *lcl_hadm_utils_get_result_buffer(void);
 void lcl_hadm_utils_free_config_buffer(uint8 connIdx);
 void lcl_hadm_utils_free_result_buffer(uint8 connIdx);
 void lcl_hadm_enable_lcl_interrupts(void);
-#ifdef HADM_CFO_COMP_PER_STEP_VIA_FOM
+#ifdef HADM_ENABLE_PER_STEP_HIPRIO_IRQ
 void lcl_hadm_enable_interrupts_for_subevent(bool trig_on_tx);
 void lcl_hadm_restore_interrupts_for_subevent(void);
+#endif /* HADM_ENABLE_PER_STEP_HIPRIO_IRQ */
+#ifdef HADM_CFO_COMP_PER_STEP_VIA_FOM
 uint8_t lcl_hadm_apply_cfo_hw_per_step(int32_t cfo_hw);
 #endif /* HADM_CFO_COMP_PER_STEP_VIA_FOM */
 void lcl_hadm_utils_compute_iq_buff_size(const BLE_HADM_SubeventConfig_t *hadm_config_p, hadm_meas_t *hadm_meas_p, uint32_t sample_rate);

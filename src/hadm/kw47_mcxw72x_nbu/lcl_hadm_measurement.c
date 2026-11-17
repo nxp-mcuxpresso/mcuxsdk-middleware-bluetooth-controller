@@ -1361,15 +1361,20 @@ static void lcl_hadm_measurement_setup(hadm_proc_t *hadm_proc, hadm_meas_t *hadm
 {
 #ifndef SIMULATOR
     lcl_hal_xcvr_hadm_init(&hadm_device, hadm_meas_p, hadm_config);
+#ifdef HADM_ENABLE_PER_STEP_HIPRIO_IRQ
+    /* An additional per-step IRQ is setup with higher priority than RSM IRQ, in order to:
+     *  - program CFO via Fast Override Module (CFO compensation, initiator/sniffer only)
+     *  - switch IQ capture point per step (AM attack detection, all roles)
+     * Trigger on TX for initiator, on RX otherwise (reflector/sniffer). */
+    lcl_hadm_enable_interrupts_for_subevent(hadm_config->role == HADM_ROLE_INITIATOR);
 #ifdef HADM_CFO_COMP_PER_STEP_VIA_FOM
     if (hadm_config->role != HADM_ROLE_REFLECTOR)
     {
-        /* In this mode, an additional per-step IRQ is setup with higher priority than RSM IRQ, in order to program CFO via Fast Override Module */
-        lcl_hadm_enable_interrupts_for_subevent(hadm_config->role == HADM_ROLE_INITIATOR);
         /* FOM override occurs on fom_tx/tx_en or fom_rx/rx_en which happens before TSM raises the IT, so will apply to the next step. */
         LCL_HAL_SET_PLL_OFFSET_FO_ENTRY();
     }
 #endif /* HADM_CFO_COMP_PER_STEP_VIA_FOM */
+#endif /* HADM_ENABLE_PER_STEP_HIPRIO_IRQ */
 #endif /* SIMULATOR */
 }
 
@@ -1428,12 +1433,9 @@ static void lcl_hadm_measurement_shutdown(hadm_meas_t *hadm_meas_p, bool_t abort
     {
         lcl_hal_xcvr_hadm_deinit(hadm_meas_p->config_p);
     }
-#ifdef HADM_CFO_COMP_PER_STEP_VIA_FOM
-    if (hadm_meas_p->config_p->role != HADM_ROLE_REFLECTOR)
-    {
-        lcl_hadm_restore_interrupts_for_subevent();
-    }
-#endif /* HADM_CFO_COMP_PER_STEP_VIA_FOM */
+#ifdef HADM_ENABLE_PER_STEP_HIPRIO_IRQ
+    lcl_hadm_restore_interrupts_for_subevent();
+#endif /* HADM_ENABLE_PER_STEP_HIPRIO_IRQ */
     lcl_hadm_consume_drbg(hadm_meas_p);
 #endif /* SIMULATOR */
 }
@@ -2511,7 +2513,7 @@ void RSM_INT_IRQHandler(void)
     DEBUG_PIN0_CLR
 }
 
-#if defined(HADM_CFO_COMP_PER_STEP_VIA_FOM) || defined(HADM_ENABLE_ATTACK_DETECTION)
+#ifdef HADM_ENABLE_PER_STEP_HIPRIO_IRQ
 /* This interrupt handler is triggered by the TSM each time */
 void BRF_INT_IRQHandler(void)
 {
@@ -2574,6 +2576,6 @@ void BRF_INT_IRQHandler(void)
     }
 
 }
-#endif /* HADM_CFO_COMP_PER_STEP_VIA_FOM */
+#endif /* HADM_ENABLE_PER_STEP_HIPRIO_IRQ */
 
 /* EOF */

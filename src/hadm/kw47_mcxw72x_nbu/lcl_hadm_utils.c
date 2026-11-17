@@ -394,7 +394,7 @@ void lcl_hadm_enable_lcl_interrupts(void)
     NVIC_SetPriority(RSM_INT_IRQn, 1);
 }
 
-#ifdef HADM_CFO_COMP_PER_STEP_VIA_FOM
+#ifdef HADM_ENABLE_PER_STEP_HIPRIO_IRQ
 /* Set an interrupt at the begining of each step (TX for initiator, RX for reflector) */
 void lcl_hadm_enable_interrupts_for_subevent(bool trig_on_tx)
 {
@@ -421,7 +421,9 @@ void lcl_hadm_restore_interrupts_for_subevent(void)
     XCVR_TSM->TIMING03 |= (XCVR_TSM_TIMING03_IRQ0_START_TRIG_TX_HI_MASK | XCVR_TSM_TIMING03_IRQ0_START_TRIG_TX_LO_MASK |
                            XCVR_TSM_TIMING03_IRQ0_START_TRIG_RX_HI_MASK | XCVR_TSM_TIMING03_IRQ0_START_TRIG_RX_LO_MASK);
 }
+#endif /* HADM_ENABLE_PER_STEP_HIPRIO_IRQ */
 
+#ifdef HADM_CFO_COMP_PER_STEP_VIA_FOM
 /* Program FOM register values with a CFO already expressed in XCVR HW units (~0.9536 Hz/LSB).
  * Use when the caller precomputed cfo_hw via LCL_HAL_COMPUTE_FULL_STEP_CFO_HW().
  * Those values do not have to be reset after use since they are not relevant
