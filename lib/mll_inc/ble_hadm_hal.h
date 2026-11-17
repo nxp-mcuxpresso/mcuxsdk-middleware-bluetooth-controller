@@ -1,15 +1,8 @@
-/*! *********************************************************************************
-*
-* Copyright 2021-2025 NXP
-*
-* NXP Proprietary. 
-* This software is owned or controlled by NXP and may only be used strictly in accordance 
-* with the applicable license terms.  By expressly accepting such terms or by downloading, 
-* installing, activating and/or otherwise using the software, you are agreeing that you 
-* have read, and that you agree to comply with and are bound by, such license terms.  
-* If you do not agree to be bound by the applicable license terms, then you may not retain, 
-* install, activate or otherwise use the software.
-********************************************************************************** */
+/*
+ * Copyright 2021-2026 NXP
+ *
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
 
 /* Prevent double inclusion */
 #ifndef _BLE_HADM_HAL_H_
@@ -383,7 +376,7 @@ typedef struct BLE_HADM_SubeventConfig_tag
     uint8 stepsNb;                     /*!< Number of steps in the SubEvent */
     uint8 pnSeqNb;                     /*!< Number of steps containing a RTT packet in the SubEvent (step modes 0,1 and 3) */
     uint8 mode0Nb;                     /*!< Number of steps mode 0 */
-    uint8 inlinePhaseReturn;           /*!< KW47 and onwards only: 1 if inlinePhaseReturn is supported by both sides (capabilities), otherwise 0 */
+    uint8 inlinePhaseReturn;           /*!< 1 if inlinePhaseReturn has to be activate (only valid for the reflector), otherwise 0 */
     BLE_HADM_role_t role;              /*!< 0=initiator, 1=reflector */
     int8 txPwrLevel;                   /*! Tx power for the entire SubEvent (dBm) */
     BLE_HADM_rttType_t rttTypes;       /*!< Type of RTT: coarse, frac, frac+soundSeq */
