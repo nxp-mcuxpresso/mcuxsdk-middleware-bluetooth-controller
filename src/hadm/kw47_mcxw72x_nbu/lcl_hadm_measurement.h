@@ -325,6 +325,7 @@ BLE_HADM_STATUS_t lcl_hadm_init_procedure(uint8_t connIdx);
 void lcl_hadm_handle_temperature_change(int32_t temperature);
 BLE_HADM_STATUS_t lcl_hadm_set_antenna_config(uint8_t *antBoardTable, uint8_t num_ant_supported, uint8_t num_ap, uint8_t t_sw);
 BLE_HADM_STATUS_t lcl_hadm_set_sniffer_config(BLE_HADM_SniffAntSwitchMode_t antSwitchCfgMode);
+BLE_HADM_STATUS_t lcl_hadm_set_internal_use(uint32_t internal_use);
 BLE_HADM_STATUS_t lcl_hadm_set_fem_config(uint8_t *fem_config_ptr, uint8_t config_len);
 BLE_HADM_STATUS_t lcl_hadm_set_rtt_trim(uint8_t *rtt_trim_ptr, uint8_t rtt_trim_size);
 void lcl_hadm_set_dma_debug_buffer(uint16_t dma_debug_buff_size, uint32_t dma_debug_buff_address);

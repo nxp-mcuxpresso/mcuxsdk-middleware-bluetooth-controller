@@ -460,6 +460,38 @@ void lcl_hadm_handle_temperature_change(int32_t temperature)
     OSA_EnableIRQGlobal();
 }
 
+/*
+ * LL-3759: hidden "internal_use" vendor parameter (HCI_LE_CS_NXP_CONFIG param0, uint32).
+ * Bit 0 forces the Inline Phase Return (IPT) capability, even if the number of antenna paths is not compatible
+ * with IPT (interop workaround for star phones, to be removed as soon as possible).
+ */
+#define HADM_INTERNAL_USE_FORCE_IPT     (0x00000001UL)
+
+static bool hadm_force_ipt = false;
+
+/* Derive IPT capabilities from the current antenna configuration and the (hidden) force IPT flag */
+static void lcl_hadm_update_ipt_caps(void)
+{
+    bool ipt_enabled = hadm_force_ipt;
+
+#if defined(NXP_RADIO_GEN) && (NXP_RADIO_GEN == 470)
+    /* This XCVR version does not support IPT on more than one antenna path */
+    ipt_enabled = ipt_enabled || ((hadm_hal_capabilities.nNumAPSupported == 1U) && (hadm_hal_capabilities.numAntennasSupported == 1U));
+#endif
+
+    hadm_hal_capabilities.InlinePhaseReturn        = ipt_enabled ? 1U : 0U;
+    hadm_hal_capabilities.T_IP2_IPT_TimesSupported = ipt_enabled ? HADM_HAL_T_IP2_IPT_SUPPORTED : 0U;
+    hadm_hal_capabilities.T_SW_IPT_TimeSupported   = (ipt_enabled && (hadm_hal_capabilities.numAntennasSupported > 1U)) ?
+                                                     MAX(hadm_hal_capabilities.T_SW_TimeSupported, HADM_HAL_T_SW_IPT_SUPPORTED) : 0U;
+}
+
+BLE_HADM_STATUS_t lcl_hadm_set_internal_use(uint32_t internal_use)
+{
+    hadm_force_ipt = ((internal_use & HADM_INTERNAL_USE_FORCE_IPT) != 0U);
+    lcl_hadm_update_ipt_caps();
+    return HADM_HAL_SUCCESS;
+}
+
 BLE_HADM_STATUS_t lcl_hadm_set_antenna_config(uint8_t *antBoardTable, uint8_t num_ant_supported, uint8_t num_ap, uint8_t t_sw)
 {
     BLE_HADM_STATUS_t hal_status = HADM_HAL_SUCCESS;
@@ -491,20 +523,7 @@ BLE_HADM_STATUS_t lcl_hadm_set_antenna_config(uint8_t *antBoardTable, uint8_t nu
     hadm_hal_capabilities.numAntennasSupported = MIN(num_ant_supported, HADM_MAX_NB_ANTENNAS);
     hadm_hal_capabilities.nNumAPSupported = MIN(num_ap, HADM_MAX_NB_ANTENNA_PATHS);
 
-#if defined(NXP_RADIO_GEN) && (NXP_RADIO_GEN == 470)
-    /* This XCVR version does not support IPT on more than one antenna path */
-    if ((num_ap == 1U) && (num_ant_supported == 1U))
-    {
-        hadm_hal_capabilities.InlinePhaseReturn         = 1U;
-        hadm_hal_capabilities.T_IP2_IPT_TimesSupported  = HADM_HAL_T_IP2_IPT_SUPPORTED;
-    }
-    else
-    {
-        hadm_hal_capabilities.InlinePhaseReturn         = 0U;
-        hadm_hal_capabilities.T_IP2_IPT_TimesSupported  = 0U;
-        hadm_hal_capabilities.T_SW_IPT_TimeSupported    = 0U;
-    }
-#endif
+    lcl_hadm_update_ipt_caps();
 
     if (hal_status == HADM_HAL_SUCCESS)
     {

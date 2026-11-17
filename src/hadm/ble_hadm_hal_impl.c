@@ -236,6 +236,24 @@ BLE_HADM_STATUS_t BLE_HADM_SetVendorConfig(uint8 paramId, uint8 length, const ui
 {
     BLE_HADM_STATUS_t status;
     switch (paramId) {
+        case 0U:
+        {
+            /* internal_use (hidden, undocumented, LL-3759): uint32 little endian. bit 0: force IPT capability bit */
+            if (length != 4U)
+            {
+                status = HADM_HAL_INVALID_ARGS;
+            }
+            else
+            {
+                uint32_t internalUse = (uint32_t)pData[0] |
+                                       ((uint32_t)pData[1] << 8U) |
+                                       ((uint32_t)pData[2] << 16U) |
+                                       ((uint32_t)pData[3] << 24U);
+                status = lcl_hadm_set_internal_use(internalUse);
+            }
+        }
+        break;
+
         case 8U:
         {
             /* Sniffer configuration: antennaConfigIdx (1 byte), 3 bytes reserved */
