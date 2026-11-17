@@ -622,7 +622,11 @@ void lcl_hadm_utils_init_ant_config(hadm_meas_t *hadm_meas_p)
 void lcl_hadm_utils_configure_antenna_switching(hadm_meas_t *hadm_meas_p, bool ena_antsw_pa_ramping)
 {
     xcvrLclStatus_t status;
-
+#if defined(NXP_RADIO_GEN) && (NXP_RADIO_GEN >= 475)
+    uint8_t ant_gpio[8];  /* LUT 0..7 */
+#else
+    uint8_t ant_gpio[HADM_MAX_NB_ANTENNA_PATHS];
+#endif
     /*
      * The HW is using antenna path index, not the antenna index to access the GPIO "LUT" table.
      * This is the reason why we have to perform AP=>A(ntenna) mapping as part of this GPIO LUT programming, with the consequence that not all antenna
@@ -654,38 +658,41 @@ void lcl_hadm_utils_configure_antenna_switching(hadm_meas_t *hadm_meas_p, bool e
      *
      */
 
+#if defined(NXP_RADIO_GEN) && (NXP_RADIO_GEN >= 475)
+    /* Work-around: always provide hadm_device.ant2gpio[0..3] to LUT 4..7 */
+    (void)memcpy(&ant_gpio[4], hadm_device.ant2gpio, 4U);
+#endif
+
     if ((hadm_meas_p->ant_config_type == HADM_ANT_CFG_TYPE_SINGLE) && (hadm_meas_p->n_ap != 1U))
     {
         /* Single antenna config with more than one antenna path requires all LUT to point at A1 */
         uint8_t default_antenna_idx = 0U; /* index of default antenna for 1:1 (A1) */
-        uint8_t ant_gpio[HADM_MAX_NB_ANTENNA_PATHS];
         ant_gpio[0] = hadm_device.ant2gpio[default_antenna_idx];
         ant_gpio[1] = hadm_device.ant2gpio[default_antenna_idx];
         ant_gpio[2] = hadm_device.ant2gpio[default_antenna_idx];
         ant_gpio[3] = hadm_device.ant2gpio[default_antenna_idx];
-        status = XCVR_LCL_ConfigLclBlock(&hadm_meas_p->rsm_config, (XCVR_RSM_T_CAPTURE_SEL_T)hadm_meas_p->config_p->T_PM_Time, ant_gpio, ena_antsw_pa_ramping);
 
         hadm_meas_p->ant_index_2_LUT_index = 0x76540000U;     /* only default antenna is available */
     }
     else
     if (hadm_meas_p->ant_config_type == HADM_ANT_CFG_TYPE_2X2)
     {
-        uint8_t ant_gpio[HADM_MAX_NB_ANTENNA_PATHS];
         uint8_t role = (uint8_t)hadm_meas_p->antSwitchRole;
         ant_gpio[0] = hadm_device.ant2gpio[hadm_ant_perm_to_idx[role][0]];
         ant_gpio[1] = hadm_device.ant2gpio[hadm_ant_perm_to_idx[role][1]];
         ant_gpio[2] = hadm_device.ant2gpio[hadm_ant_perm_to_idx[role][2]];
         ant_gpio[3] = hadm_device.ant2gpio[hadm_ant_perm_to_idx[role][3]];
-        status = XCVR_LCL_ConfigLclBlock(&hadm_meas_p->rsm_config, (XCVR_RSM_T_CAPTURE_SEL_T)hadm_meas_p->config_p->T_PM_Time, ant_gpio, ena_antsw_pa_ramping);
 
         hadm_meas_p->ant_index_2_LUT_index = (role == 0U) ? 0x76540020U : 0x76540010U;  /* only 2 antennas of tone are available */
     }
     else /* direct map btw antenna path and antenna index */
     {
-        status = XCVR_LCL_ConfigLclBlock(&hadm_meas_p->rsm_config, (XCVR_RSM_T_CAPTURE_SEL_T)hadm_meas_p->config_p->T_PM_Time, hadm_device.ant2gpio, ena_antsw_pa_ramping);
+        (void)memcpy(&ant_gpio[0], hadm_device.ant2gpio, 4U);
 
         hadm_meas_p->ant_index_2_LUT_index = 0x76543210U;   /* all antennas available for direct mapping */
     }
+
+    status = XCVR_LCL_ConfigLclBlock(&hadm_meas_p->rsm_config, (XCVR_RSM_T_CAPTURE_SEL_T)hadm_meas_p->config_p->T_PM_Time, ant_gpio, ena_antsw_pa_ramping);
     assert(status == gXcvrLclStatusSuccess);
     (void)status;
 }
@@ -730,10 +737,10 @@ uint8_t lcl_hadm_utils_get_CS_SYNC_antenna(hadm_meas_t *hadm_meas_p, uint8_t *lu
         else { /* MISRA */ }
     }
 
-// #if defined(NXP_RADIO_GEN) && (NXP_RADIO_GEN == 475)
-//     // Work-around: 4 LUTs could be stored at positions 7 6 5 4 for all cases. Must fill them inside LCL_GPIO_CTRL0
-//     *lut_id = (uint8_t)((hadm_meas_p->ant_index_2_LUT_index >> ((ant_id * 4U) + 16U)) & 0xFU);
-// #else
+#if defined(NXP_RADIO_GEN) && (NXP_RADIO_GEN >= 475)
+    /* Work-around: LUT ID is index to one of LUT 4..7 mirroring hadm_device.ant2gpio[0..3] */
+    *lut_id = (uint8_t)(ant_id + 4U);
+#else
     /* Specification expects CS_Sync_Antenna to be set to any available antenna, but due to LUT limitation we restrict it to available antennas */
     if (hadm_meas_p->ant_index_2_LUT_index == 0x76540000U)
     {
@@ -751,7 +758,8 @@ uint8_t lcl_hadm_utils_get_CS_SYNC_antenna(hadm_meas_t *hadm_meas_p, uint8_t *lu
         ant_id &= 0x0DU;    /* limit index to 2 antennas. See above */
     }
     *lut_id = (uint8_t)((hadm_meas_p->ant_index_2_LUT_index >> (ant_id * 4U)) & 0xFU);
-// #endif
+#endif
+
     return (uint8_t)ant_id;
 }
 
