@@ -37,7 +37,7 @@ void lcl_hadm_attack_detection_trigger_algorithm(uint8_t n_steps_for_attack_dete
 void lcl_hadm_attack_detection_config_buffer(uint8_t num_buff, uint16_t buff_size, uint32_t buff_start_addr);
 void lcl_hadm_attack_detection_set_bitmask(uint32_t bm);
 bool lcl_hadm_attack_detection_is_enabled(uint32_t attack_bit);
-void lcl_hadm_attack_detection_set_dft_params(BLE_HADM_rttPhyMode_t phy, BLE_HADM_role_t role);
+void lcl_hadm_attack_detection_set_dft_params(BLE_HADM_rttPhyMode_t phy);
 #endif /* defined(HADM_ENABLE_ATTACK_DETECTION) */
 
 #endif /* _LCL_HADM_ATTACK_DETECTION_H_ */

@@ -51,9 +51,8 @@
 #define IQ_SAMPLES_TO_USE_BEFORE_PAYLOAD (NUM_BITS_TO_USE_BEFORE_PAYLOAD * NUM_IQ_SAMPLES_PER_BIT)
 #define IQ_SAMPLES_TO_USE_TOTAL          (IQ_SAMPLES_TO_USE_BEFORE_PAYLOAD + IQ_SAMPLES_TO_USE_FROM_PAYLOAD)
 
-/* Number of PHY modes and role indices used for the DFT parameter lookup table */
+/* Number of PHY modes used for the DFT parameter lookup table */
 #define DFT_PARAM_PHY_COUNT  (3U) /* HADM_RTT_PHY_1MBPS, HADM_RTT_PHY_2MBPS, HADM_RTT_PHY_2MBPS_2BT */
-#define DFT_PARAM_ROLE_COUNT (2U) /* 0 = initiator, 1 = reflector/sniffer */
 
 /* HCI event opcodes for NADM value injection */
 #define HCI_PKT_TYPE_EVENT                        (0x04)
@@ -70,18 +69,18 @@
 /* === Types =============================================================== */
 
 /* DFT parameter lookup table shared between the MCMGR callback and calculate_scores.
- * Indexed by [phy][role_idx]: phy in 0..DFT_PARAM_PHY_COUNT-1, role_idx 0=initiator 1=reflector. */
-static const uint16_t s_dft_thresholds[DFT_PARAM_PHY_COUNT][DFT_PARAM_ROLE_COUNT] =
+ * Indexed by phy in 0..DFT_PARAM_PHY_COUNT-1. The values do not depend on the HADM role. */
+static const uint16_t s_dft_thresholds[DFT_PARAM_PHY_COUNT] =
 {
-    /* HADM_RTT_PHY_1MBPS     */ { 1277U, 1277U },
-    /* HADM_RTT_PHY_2MBPS     */ { 3981U, 4589U },
-    /* HADM_RTT_PHY_2MBPS_2BT */ { 7471U, 6386U },
+    /* HADM_RTT_PHY_1MBPS     */ 1277U,
+    /* HADM_RTT_PHY_2MBPS     */ 3981U,
+    /* HADM_RTT_PHY_2MBPS_2BT */ 7471U,
 };
-static const uint16_t s_dft_averages[DFT_PARAM_PHY_COUNT][DFT_PARAM_ROLE_COUNT] =
+static const uint16_t s_dft_averages[DFT_PARAM_PHY_COUNT] =
 {
-    /* HADM_RTT_PHY_1MBPS     */ { 380U,  159U },
-    /* HADM_RTT_PHY_2MBPS     */ { 591U,  164U },
-    /* HADM_RTT_PHY_2MBPS_2BT */ { 1981U, 343U },
+    /* HADM_RTT_PHY_1MBPS     */ 380U,
+    /* HADM_RTT_PHY_2MBPS     */ 591U,
+    /* HADM_RTT_PHY_2MBPS_2BT */ 1981U,
 };
 
 #if defined(gPlatformHciUseWorkqueueRxProcessing_d) && (gPlatformHciUseWorkqueueRxProcessing_d == 1)
@@ -494,15 +493,13 @@ static void attack_detection_mcmgr_callback(mcmgr_core_t coreNum, uint16_t event
     /* Decode the 16-bit event word (see lcl_hadm_attack_detection.c for encoding):
      *  [7:0]   n_steps
      *  [9:8]   buff_idx
-     *  [10]    role_idx  (0 = initiator, 1 = reflector/sniffer)
-     *  [12:11] phy       (BLE_HADM_rttPhyMode_t)
-     *  [15:13] reserved */
+     *  [11:10] phy       (BLE_HADM_rttPhyMode_t)
+     *  [15:12] reserved */
     uint8_t  n_steps   =  (uint8_t)(event_data & 0x00FFU);
     uint8_t  buff_idx  =  (uint8_t)((event_data >> 8U)  & 0x03U);
-    uint8_t  role_idx  =  (uint8_t)((event_data >> 10U) & 0x01U);
-    uint8_t  phy       =  (uint8_t)((event_data >> 11U) & 0x03U);
-    uint16_t dft_threshold = s_dft_thresholds[phy][role_idx];
-    uint16_t dft_average   = s_dft_averages[phy][role_idx];
+    uint8_t  phy       =  (uint8_t)((event_data >> 10U) & 0x03U);
+    uint16_t dft_threshold = s_dft_thresholds[phy];
+    uint16_t dft_average   = s_dft_averages[phy];
 
 #if defined(gPlatformHciUseWorkqueueRxProcessing_d) && (gPlatformHciUseWorkqueueRxProcessing_d == 1)
     if(!FIFO_IS_FULL(attack_detection_request_fifo))
