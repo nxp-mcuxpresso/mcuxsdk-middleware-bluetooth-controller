@@ -791,6 +791,7 @@ void lcl_hadm_init_phase_offset(hadm_device_t *hadm_device_p)
     defaultPCTRotation.offset_table[1] = HADM_DEFAULT_PCT_ROTATION;
     defaultPCTRotation.offset_table[2] = HADM_DEFAULT_PCT_ROTATION;
     defaultPCTRotation.offset_table[3] = HADM_DEFAULT_PCT_ROTATION;
+    (void)memset(defaultPCTRotation.offset_filter, 0, sizeof(defaultPCTRotation.offset_filter));
     hadm_device_p->phase_rotation = defaultPCTRotation;
 #if !defined(SUPPORT_HW_RX_PHASE_COMPENSATION)
     lcl_hadm_utils_calc_phase_rotation_offset(&defaultPCTRotation);
@@ -954,7 +955,8 @@ void lcl_hadm_utils_calc_phase_rotation_offset(BLE_HADM_PCTPhaseRotation_t *phas
         {
             for (uint32_t chn=0U; chn<HADM_MAX_CHANNELS; chn++)
             {
-                norm_angle_fp = lcl_utils_normalize_angle(angle_fp * (int32_t)chn, &cos_sign, &sin_sign);
+                /* Subtract the per-channel external SAW/BAW filter compensation (zero if not configured) */
+                norm_angle_fp = lcl_utils_normalize_angle((angle_fp * (int32_t)chn) - (int32_t)phaseRotation->offset_filter[chn], &cos_sign, &sin_sign);
                 if (norm_angle_fp < PI_4_FIXED_POINT)
                 {
                     sine = lcl_utils_compute_sine_fixed_point(norm_angle_fp);
