@@ -534,17 +534,18 @@ BLE_HADM_STATUS_t lcl_hadm_set_antenna_config(uint8_t *antBoardTable, uint8_t nu
 }
 
 /*
- * Controls how a sniffer supporting multiple antenna will determine the antenna switching pattern.
+ * Controls the tone antenna switching pattern applied by a sniffer, whatever the monitored antenna configuration (ACI).
  * RSM does not allow to adjust antenna switching pattern on T_IP (it's a per-step configuration).
  * For that reason, when acting as a sniffer, we have to choose initiator/reflector switching sequence for the entire step.
  * It means only one of the two periods (before/after T_IP) will actually produce 4 antenna paths (2 identicals AP out of 4 AP otherwise).
  *
- * antennaConfigIdx can be any of:
- * 1- use single antenna
- * 2- use initiator antenna permutation pattern
- * 3- use reflector antenna permutation pattern
- * 
- * Note that the number of antenna paths reported by the sniffer will always match the number of antenna path
+ * antSwitchCfgMode can be any of:
+ * HADM_SNIFFER_ANTSW_NO_SWITCH:            A1 on every antenna path, no switching
+ * HADM_SNIFFER_ANTSW_USE_INITIATOR_SWITCH: pattern an initiator uses for the monitored ACI
+ * HADM_SNIFFER_ANTSW_USE_REFLECTOR_SWITCH: pattern a reflector uses for the monitored ACI
+ *
+ * If the board does not have enough antennas for the requested pattern, A1 is used on every antenna path.
+ * The number of antenna paths reported by the sniffer always matches the number of antenna path
  * of the connection being monitored, even if a single antenna is used.
  *
  */
@@ -908,9 +909,9 @@ BLE_HADM_STATUS_t lcl_hadm_configure(const BLE_HADM_SubeventConfig_t *hadm_confi
     else
     { /* MISRA */ }
 #endif
-    /* Compute num_ant, n_ap and cache antenna configuration type once per subevent */
-    lcl_hadm_utils_init_ant_config(hadm_meas_p);
-    /* Use reflector switching pattern for no switching (N:1) or reflector pattern requested, use initiator pattern otherwise  */
+    /* Local role the antenna switching pattern derives from. Always INITIATOR or REFLECTOR (it indexes 2-entry role tables).
+     * Sniffer: initiator pattern if requested, reflector pattern otherwise.
+     * NO_SWITCH is handled in lcl_hadm_utils_init_ant_config() (single antenna on all antenna paths). */
     if (hadm_meas_p->config_p->role == HADM_ROLE_SNIFFER)
     {
         hadm_meas_p->antSwitchRole = (hadm_device.snifferAntSwitchCfgMode == HADM_SNIFFER_ANTSW_USE_INITIATOR_SWITCH) ? HADM_ROLE_INITIATOR:HADM_ROLE_REFLECTOR;
@@ -919,6 +920,8 @@ BLE_HADM_STATUS_t lcl_hadm_configure(const BLE_HADM_SubeventConfig_t *hadm_confi
     {
         hadm_meas_p->antSwitchRole = hadm_meas_p->config_p->role;
     }
+    /* Compute num_ant, n_ap and cache antenna configuration type once per subevent (uses antSwitchRole and num_ant_supported) */
+    lcl_hadm_utils_init_ant_config(hadm_meas_p);
 
     /* Compute IQ buffer size */
     if ((hadm_meas_p->debug_flags & HADM_DBG_FLG_IQ_DMA) != 0U)

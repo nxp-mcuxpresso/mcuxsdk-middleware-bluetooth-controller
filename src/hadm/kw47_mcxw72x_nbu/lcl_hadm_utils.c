@@ -538,7 +538,8 @@ void lcl_hadm_utils_compute_step_duration(const BLE_HADM_SubeventConfig_t *hadm_
 
 void lcl_hadm_utils_init_ant_config(hadm_meas_t *hadm_meas_p)
 {
-    uint8_t role = (uint8_t)hadm_meas_p->config_p->role;
+    /* Effective local role (INITIATOR or REFLECTOR). For a sniffer it is selected by snifferAntSwitchCfgMode. */
+    uint8_t role = (uint8_t)hadm_meas_p->antSwitchRole;
     uint8_t configIdx = (uint8_t)hadm_meas_p->config_p->toneAntennaConfigIdx;
 
     /* Derive num_ant, n_ap and ant_config_type from role and antenna config index.
@@ -608,6 +609,20 @@ void lcl_hadm_utils_init_ant_config(hadm_meas_t *hadm_meas_p)
         {
             hadm_meas_p->num_ant = configIdx - 2U;
             hadm_meas_p->ant_config_type = HADM_ANT_CFG_TYPE_MULTI;
+        }
+    }
+
+    /* Sniffer fallback to a single antenna (A1 on every antenna path):
+     *  - NO_SWITCH requested, or
+     *  - this board does not have enough antennas for the requested initiator/reflector pattern.
+     * n_ap is left unchanged: the sniffer always reports the same number of antenna paths as the monitored link. */
+    if (hadm_meas_p->config_p->role == HADM_ROLE_SNIFFER)
+    {
+        if ((hadm_device.snifferAntSwitchCfgMode == HADM_SNIFFER_ANTSW_NO_SWITCH) ||
+            (hadm_meas_p->num_ant > hadm_meas_p->num_ant_supported))
+        {
+            hadm_meas_p->num_ant = 1U;
+            hadm_meas_p->ant_config_type = HADM_ANT_CFG_TYPE_SINGLE;
         }
     }
 }
