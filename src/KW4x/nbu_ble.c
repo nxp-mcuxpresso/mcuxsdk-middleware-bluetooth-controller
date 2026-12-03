@@ -47,10 +47,7 @@
 #include "ipc.h"
 #endif
 
-#if defined(SDK_OS_FREE_RTOS)
-#include <FreeRTOS.h>
-#include <FreeRTOSConfig.h>
-#endif
+
 
 /*******************************************************************************
  * Definitions
@@ -121,21 +118,7 @@ static bool_t isHighZ = FALSE; /*For peak power reduction feature.*/
 /*osa start_task*/
 void start_task(void *argument);
 
-#if defined(SDK_OS_FREE_RTOS)
-void vApplicationStackOverflowHook( TaskHandle_t pxTask,
-                                    char * pcTaskName );
-void vApplicationMallocFailedHook( void );
-void vApplicationIdleHook( void );
-void vApplicationTickHook( void );
-void vFullDemoIdleFunction( void );
-void vFullDemoTickHookFunction( void );
-void vApplicationGetTimerTaskMemory( StaticTask_t ** ppxTimerTaskTCBBuffer,
-                                     StackType_t ** ppxTimerTaskStackBuffer,
-                                     uint32_t * pulTimerTaskStackSize );
-void vApplicationGetIdleTaskMemory( StaticTask_t ** ppxIdleTaskTCBBuffer,
-                                    StackType_t ** ppxIdleTaskStackBuffer,
-                                    uint32_t * pulIdleTaskStackSize );
-#endif /*defined(SDK_OS_FREE_RTOS)*/
+
 
 #ifdef __COVERAGESCANNER__
 int   csfputs(const char *s, void *stream);
@@ -188,17 +171,9 @@ const nbuIntf_t nbuInterface = {
     .nbuExitCritical = OSA_EnableIRQGlobal,
 };
 
-#if defined(SDK_OS_FREE_RTOS)
-static StaticTask_t xIdleTaskTCB;
-static StaticTask_t xTimerTaskTCB;
-
-static StackType_t uxIdleTaskStack[ configMINIMAL_STACK_SIZE ];
-static StackType_t uxTimerTaskStack[ configTIMER_TASK_STACK_DEPTH ];
-#else
 static void idle_task(void* param);
 static OSA_TASK_HANDLE_DEFINE(idle_task_handle);
 static OSA_TASK_DEFINE(idle_task, OSA_TASK_PRIORITY_MIN, 1, 600, false);
-#endif /*defined(SDK_OS_FREE_RTOS)*/
 
 #ifdef __COVERAGESCANNER__
 volatile bool __SECTION(".coverage") is_buffer_freed;
@@ -609,12 +584,10 @@ void NBU_Idle(void)
 
     BOARD_DBGLPIOSET(0u, 0u);
 
-#if !defined (SDK_OS_FREE_RTOS)
 #if (!defined(gNbuDisableLowpower_d) || (gNbuDisableLowpower_d == 0))
     /* Try to go to low power (Deep Sleep), if that's not possible, it will
      * go to WFI only.*/
     PLATFORM_EnterLowPower();
-#endif
 #endif
 
     BOARD_DBGLPIOSET(0u, 1u);
@@ -726,96 +699,6 @@ void NBU_Init()
 
 }
 
-#if defined(SDK_OS_FREE_RTOS)
-void vApplicationMallocFailedHook( void )
-{
-    assert(0);
-    /* Called if a call to pvPortMalloc() fails because there is insufficient
-     * free memory available in the FreeRTOS heap.  pvPortMalloc() is called
-     * internally by FreeRTOS API functions that create tasks, queues, software
-     * timers, and semaphores.  The size of the FreeRTOS heap is set by the
-     * configTOTAL_HEAP_SIZE configuration constant in FreeRTOSConfig.h. */
-    taskDISABLE_INTERRUPTS();
-
-    for( ; ; )
-    {
-    }
-}
-/*-----------------------------------------------------------*/
-
-void vApplicationStackOverflowHook( TaskHandle_t pxTask,
-                                    char * pcTaskName )
-{
-    ( void ) pcTaskName;
-    ( void ) pxTask;
-
-    /* Run time stack overflow checking is performed if
-     * configCHECK_FOR_STACK_OVERFLOW is defined to 1 or 2.  This hook
-     * function is called if a stack overflow is detected. */
-    taskDISABLE_INTERRUPTS();
-
-    for( ; ; )
-    {
-    }
-}
-/*-----------------------------------------------------------*/
-
-void vApplicationIdleHook( void )
-{
-}
-/*-----------------------------------------------------------*/
-
-void vApplicationTickHook( void )
-{
-}
-/*-----------------------------------------------------------*/
-
-/* configUSE_STATIC_ALLOCATION is set to 1, so the application must provide an
- * implementation of vApplicationGetIdleTaskMemory() to provide the memory that is
- * used by the Idle task. */
-void vApplicationGetIdleTaskMemory( StaticTask_t ** ppxIdleTaskTCBBuffer,
-                                    StackType_t ** ppxIdleTaskStackBuffer,
-                                    uint32_t * pulIdleTaskStackSize )
-{
-    /* Pass out a pointer to the StaticTask_t structure in which the Idle task's
-     * state will be stored. */
-    *ppxIdleTaskTCBBuffer = &xIdleTaskTCB;
-
-    /* Pass out the array that will be used as the Idle task's stack. */
-    *ppxIdleTaskStackBuffer = uxIdleTaskStack;
-
-    /* Pass out the size of the array pointed to by *ppxIdleTaskStackBuffer.
-     * Note that, as the array is necessarily of type StackType_t,
-     * configMINIMAL_STACK_SIZE is specified in words, not bytes. */
-    *pulIdleTaskStackSize = configMINIMAL_STACK_SIZE;
-}
-/*-----------------------------------------------------------*/
-
-/*-----------------------------------------------------------*/
-void vApplicationGetTimerTaskMemory( StaticTask_t ** ppxTimerTaskTCBBuffer,
-                                     StackType_t ** ppxTimerTaskStackBuffer,
-                                     uint32_t * pulTimerTaskStackSize )
-{
-    /* Pass out a pointer to the StaticTask_t structure in which the Timer
-     * task's state will be stored. */
-    *ppxTimerTaskTCBBuffer = &xTimerTaskTCB;
-
-    /* Pass out the array that will be used as the Timer task's stack. */
-    *ppxTimerTaskStackBuffer = uxTimerTaskStack;
-
-    /* Pass out the size of the array pointed to by *ppxTimerTaskStackBuffer.
-     * Note that, as the array is necessarily of type StackType_t,
-     * configMINIMAL_STACK_SIZE is specified in words, not bytes. */
-    *pulTimerTaskStackSize = configTIMER_TASK_STACK_DEPTH;
-}
-
-/* This function is called once when the Freertos timer task starts */
-void vApplicationDaemonTaskStartupHook(void)
-{
-    NBU_Init();
-}
-#else
-
 static void idle_task(void* param)
 {
     NB_API_PostKernelInit();
@@ -840,8 +723,6 @@ void tx_application_define(void *first_unused_memory)
     /* Enable Systick */
     SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
 }
-
-#endif
 
 #if defined(DBG_SWO_INIT_VIA_SW) && (DBG_SWO_INIT_VIA_SW != 0)
 void init_debug_swo(void) {
@@ -929,17 +810,11 @@ int main(void)
     // inform LL about the clock update
     LL_API_ClockUpdated();
 
-#if defined(SDK_OS_FREE_RTOS)
-#define TICK_RATE_HZ 100U
-    SysTick->LOAD = (BOARD_GetSystemCoreClockFreq() / TICK_RATE_HZ) - 1U;
-    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
-#else
 #define TICK_RATE_HZ 1000U
     SysTick->LOAD |= (BOARD_GetSystemCoreClockFreq() / TICK_RATE_HZ) - 1U;
     SysTick->VAL  = 0;
     /* Not enabling the Systicks now, will be done in tx_application_define_hook() */
     SysTick->CTRL  = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk;
-#endif
 
 #if !defined(RF_OSC_26MHZ) || (RF_OSC_26MHZ == 0)
     /* bt_eclk should be >=16MHz, so for XO=26MHz select XO while for XO=32MHz XO/2 can be selected
