@@ -401,18 +401,14 @@ BLE_HADM_STATUS_t lcl_hadm_init(bool bReset)
     if (hal_status == HADM_HAL_SUCCESS)
     {
         lcl_enable_BT2p0_modulation();
-    }
-    if (hal_status == HADM_HAL_SUCCESS)
-    {
         hal_status = lcl_hadm_calibrate_pll(HADM_RTT_PHY_2MBPS_2BT);
-    }
-    /* Restore prior modulation programming */
-    if (hal_status == HADM_HAL_SUCCESS)
-    {
-        lcl_restore_prior_modulation();
 
-        hadm_device.is_rsm_cal_done = true;
+        /* Restore prior modulation programming unconditionally once BT=2 has been applied:
+         * a failed BT=2 calibration must not leave the radio in BT=2 modulation, otherwise
+         * legacy BLE (BT=0.5) would transmit with a wrong modulation index. */
+        lcl_restore_prior_modulation();
     }
+    hadm_device.is_rsm_cal_done = true;
 
     /* Read CBPF filter data from IFR - needed to compute internal RTT delay */
 #if defined(NXP_RADIO_GEN) && (NXP_RADIO_GEN == 475)
