@@ -335,6 +335,7 @@ typedef struct BLE_HADM_RttBiasParameters_tag
 typedef struct BLE_HADM_PCTPhaseRotation_tag
 {
     int32 offset_table[HADM_MAX_NB_ANTENNAS]; /*! Phase rotation offset to apply to compensate phase-based zero distance in fixed point 18.14 */
+    int16 offset_filter[HADM_MAX_CHANNELS]; /*! Per-channel phase compensation of external SAW/BAW filter group delay, fixed point 18.14, subtracted from the rotation of every antenna path. All zero if not configured */
 } BLE_HADM_PCTPhaseRotation_t;
 
 /*! Storage for an HADM event data */
